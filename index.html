@@ -75,7 +75,7 @@
     <div class="presets"><button type="button" data-p="90,15,70,30">Nebel</button><button type="button" data-p="65,45,120,45">Fäden</button><button type="button" data-p="40,90,100,70">Staub</button></div>
     <div class="grid">
       <label>Tiefe<input id="xz" type="range" min="0" max="150" value="100"></label>
-      <label>Unschärfe<input id="xb" type="range" min="0" max="100" value="8"></label>
+      <label>Unschärfe<input id="xb" type="range" min="0" max="100" value="0"></label>
       <label>Atemradius in Prozent<input id="xq" type="range" min="100" max="500" step="1" value="374"></label>
       <label>Atem<input id="xa" type="range" min="0" max="200" value="100"></label>
       <label>Flugwinkel in Grad<input id="xw" type="range" min="0" max="360" step="10" value="70"></label>
@@ -314,7 +314,7 @@ const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled =
 const quadScene = new THREE.Scene(); quadScene.add(quad);
 const S = innerWidth < 500 ? 160 : 320;
 
-const U = { dof: { value: .08 }, tzAge: { value: 9 }, tzForce: { value: 0 }, stream: { value: 0 }, halo: { value: 3.74 }, grow: { value: 0 }, growRate: { value: 0 }, fill: { value: 0 }, rot: { value: new THREE.Matrix3() }, delta: { value: new THREE.Matrix3() }, depth: { value: 1 }, dolly: { value: 0 }, dollyOld: { value: 0 }, layer: { value: 0 }, backTex: { value: null }, pulse: { value: 0 }, soft: { value: .55 }, face: { value: 0 }, smiley: { value: 1 }, spark: { value: new THREE.Vector2() }, burst: { value: 0 }, flash: { value: 0 }, C: { value: new THREE.Vector2(.5, .68) }, zoom: { value: 1 }, time: { value: 0 }, dt: { value: 0 }, aspect: { value: 1 }, ring: { value: 9 }, power: { value: 0 }, bright: { value: .3 },
+const U = { dof: { value: 0 }, tzAge: { value: 9 }, tzForce: { value: 0 }, stream: { value: 0 }, halo: { value: 3.74 }, grow: { value: 0 }, growRate: { value: 0 }, fill: { value: 0 }, rot: { value: new THREE.Matrix3() }, delta: { value: new THREE.Matrix3() }, depth: { value: 1 }, dolly: { value: 0 }, dollyOld: { value: 0 }, layer: { value: 0 }, backTex: { value: null }, pulse: { value: 0 }, soft: { value: .55 }, face: { value: 0 }, smiley: { value: 1 }, spark: { value: new THREE.Vector2() }, burst: { value: 0 }, flash: { value: 0 }, C: { value: new THREE.Vector2(.5, .68) }, zoom: { value: 1 }, time: { value: 0 }, dt: { value: 0 }, aspect: { value: 1 }, ring: { value: 9 }, power: { value: 0 }, bright: { value: .3 },
   swirl: { value: 1 }, wt: { value: new THREE.Vector3(1, 0, 0) }, lvl: { value: new THREE.Vector3() }, vol: { value: new THREE.Vector3(.8, .8, .8) },
   colorful: { value: .45 }, dissolve: { value: .68 }, grain: { value: .35 }, fresh: { value: 1 }, seed: { value: 0 },
   posTex: { value: null }, smokeTex: { value: null }, texel: { value: new THREE.Vector2() }, deposit: { value: 1 }, ratio: { value: ratio } };
