@@ -46,7 +46,7 @@
 </script>
 </head>
 <body>
-<header><b>Дигиталният дъх · работен тест</b><div>▶ Start = примерна музика · 🎤 Микрофон = на живо от микрофона (части: клавиши A, P, S)</div></header>
+<header><b>Дигиталният дъх · работен тест</b><div>▶ Старт = примерна музика · 🎤 Микрофон = на живо (трите части заедно; ръчно: всяка част се включва и изключва с щракване или A, P, S)</div></header>
 
 <div id="panel"><details id="menu" open><summary>Menü</summary>
   <div id="parts" aria-label="Verlauf"><span>Atem</span><span>Puls</span><span>Spur</span></div>
@@ -62,6 +62,7 @@
     <button id="rec" type="button" disabled>● Aufnehmen</button>
     <span id="saved"></span>
   </div>
+  <label style="display:block;margin:4px 0"><input id="auto" type="checkbox" checked> Alle drei Bereiche gemeinsam (automatisch)</label>
   <label class="track"><span>Mikro-Stärke</span><input id="ms" type="range" min="5" max="120" value="35"><output id="om">35</output></label>
   <div class="buttons">
     <button id="play" type="button">▶ Start</button>
@@ -536,7 +537,7 @@ function moveCamera(dt) {
 let breath = 0, mistLevel = 0, hissBefore = 0;
 function inhale(dt) {
   const strength = $('xa').value / 100, calmer = calm.checked ? .3 : 1;
-  const air = ac ? Math.max(0, Math.min(1, (level[0] - .012) / .15)) * wt[0] : 0;
+  const air = ac ? Math.max(0, Math.min(1, (level[0] - .012) / .15)) * (mic && $('auto').checked ? 1 : wt[0]) : 0;
   breath += (air - breath) * Math.min(1, dt * (air > breath ? 1. : .65));
   mistLevel += (air - mistLevel) * Math.min(1, dt * (air > mistLevel ? .75 : .5));
   const before = U.grow.value;
@@ -561,13 +562,13 @@ function draw(dt, push) {
   const test = queue.length ? queue.shift() : 0;
   let hiss = 0;
   if (ac) { const f = tracks[1].freq; for (let i = 50; i < 100; i++) hiss += f[i] / 50; }
-  const inAtem = ac && (mic ? micPart === 0 : Math.max(0, ac.currentTime - t0) % CYCLE < SEC - .15);
+  const inAtem = ac && (mic ? ($('auto').checked || chosen[0]) : Math.max(0, ac.currentTime - t0) % CYCLE < SEC - .15);
   const click = push && inAtem && hiss - hissBefore > 13;
   hissBefore += (hiss - hissBefore) * Math.min(1, dt * 5);
   if (click || test) {
     const a = Math.random() * 6.283, d = .1 + .13 * Math.random();
     U.spark.value.set(Math.cos(a) * d, Math.sin(a) * d * .8);
-    U.pulse.value = test ? .9 : (.55 + .45 * push) * open;
+    U.pulse.value = test ? .9 : (.55 + .45 * push) * (mic ? Math.max(.7, open) : open);
     U.tzAge.value = 0; U.tzForce.value = U.pulse.value;
     document.body.dataset.klicks = 1 + Number(document.body.dataset.klicks || 0);
   }
@@ -605,14 +606,15 @@ function frame(now) {
   const dt = paused ? 0 : Math.min(raw, .05) * (calm.checked ? .35 : 1);
   analyse(now); hit *= Math.exp(-4 * dt);
   const elapsed = ac ? Math.max(0, ac.currentTime - t0) : 0;
+  if (mic && $('auto').checked && ac.state === 'running') listenForPart(raw, now);
   const part = mic ? micPart : Math.floor((elapsed % CYCLE) / SEC);
   if (dt) {
-    wt = wt.map((v, i) => v + ((i === part ? 1 : 0) - v) * Math.min(1, dt * (part === 2 ? 1.65 : 1.1)));
+    wt = wt.map((v, i) => v + ((mic ? ($('auto').checked ? blend[i] : chosenWeight(i)) : (i === part ? 1 : 0)) - v) * Math.min(1, dt * (part === 2 ? 1.65 : 1.1)));
     time += dt;
     draw(dt, calm.checked ? 0 : newHit);
   }
   present();
-  [...$('parts').children].forEach((el, i) => el.classList.toggle('on', !!ac && i === part));
+  [...$('parts').children].forEach((el, i) => el.classList.toggle('on', !!ac && (mic ? ($('auto').checked ? wt[i] > .22 : chosen[i]) : i === part)));
   if (now - shown > 400) {
     shown = now;
     $('status').textContent = `${Math.round(fps)} FPS · Pegel ${level.map(v => v.toFixed(2)).join(' / ')}`;
@@ -656,6 +658,42 @@ $('ap').addEventListener('change', async () => {
 /* ---------- Mikrofon (Zwischentest) ---------- */
 let mic = false, micPart = 0, micStream = null, micGain = null, recorder = null;
 function say(text) { $('saved').textContent = text; }
+/* Alle drei Bereiche wirken gleichzeitig, jeder so stark, wie das Spiel ihn gerade enthaelt:
+   Luft und Lautstaerke = Atem, Anschlaege = Puls, gehaltene klare Toene = Spur */
+let chosen = [true, false, false], silence = 0, warned = false;
+function toggle(i) {
+  if (!mic) return;
+  if ($('auto').checked) { chosen = [0, 1, 2].map(k => k === i || (k === 0 && i !== 0)); $('auto').checked = false; return; }
+  chosen[i] = !chosen[i];
+  if (!chosen.some(Boolean)) chosen[i] = true;
+}
+function chosenWeight(i) { return chosen[i] ? Math.min(1, 1.5 / chosen.filter(Boolean).length) : 0; }
+let strikes = [], clearness = 0, blend = [.6, 0, 0], loudness = 0, struck = 0;
+function listenForPart(dt, now) {
+  // Hinweis, wenn vom Mikrofon gar nichts ankommt
+  silence = Math.max(level[0], level[2]) < .006 ? silence + dt : 0;
+  if (silence > 3 && !warned) { warned = true; say('Kein Ton vom Mikrofon: Gerät und Freigabe prüfen, Stärke erhöhen oder in Chrome öffnen.'); }
+  if (silence === 0 && warned) { warned = false; say('Teil wird erkannt. Von Hand: oben anklicken oder A, P, S.'); }
+  // Anschlaege auch ueber gehaltenen Toenen: ploetzlicher Lautstaerkesprung
+  let energy = 0; for (const v of tracks[1].wave) energy += v * v;
+  energy = Math.sqrt(energy / tracks[1].wave.length);
+  if (energy > loudness * 1.3 + .025 && now - struck > 180) { newHit = Math.max(newHit, Math.min(1, (energy - loudness) * 4)); }
+  loudness += (energy - loudness) * Math.min(1, dt * (energy > loudness ? 7 : 12));
+  if (newHit > 0 && now - struck > 180) { strikes.push(now); struck = now; hit = newHit; }
+  strikes = strikes.filter(t => now - t < 4000);
+  const f = tracks[0].freq; let mean = 0, peak = 0;
+  for (let i = 4; i < 130; i++) { mean += f[i] / 126; if (f[i] > peak) peak = f[i]; }
+  clearness += (peak - mean - clearness) * Math.min(1, dt * 2.5);
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const loud = clamp((level[0] - .03) / .22);
+  const pulse = clamp((strikes.length - 1) / 6) * clamp(loud * 3);
+  const trace = clamp((clearness - 58) / 20) * clamp(loud * 2);
+  const breathing = .35 + .65 * loud * (1 - .35 * trace);
+  const want = [breathing, pulse, trace], sum = want[0] + want[1] + want[2];
+  blend = want.map(v => v * Math.min(1, 1.5 / sum));
+  micPart = blend.indexOf(Math.max(...blend));
+  document.body.dataset.hoeren = blend.map(v => v.toFixed(2)).join(' ') + ' | ' + strikes.length + ' ' + clearness.toFixed(0);
+}
 function stopMic() {
   micStream?.getTracks().forEach(t => t.stop());
   micStream = null; mic = false; $('mic').textContent = '🎤 Mikrofon';
@@ -682,7 +720,7 @@ async function startMic() {
   t0 = ac.currentTime; mic = true; level.fill(0);
   await ac.resume();
   $('play').textContent = '❚❚ Pause'; $('mic').textContent = '🎤 Mikrofon läuft'; $('rec').disabled = false;
-  say('Teil wählen: oben anklicken oder Tasten A, P, S.');
+  say('Teil wird erkannt. Von Hand: oben anklicken oder A, P, S.');
 }
 $('mic').addEventListener('click', () => { if (!mic) startMic(); });
 $('ms').addEventListener('input', () => { $('om').textContent = $('ms').value; if (mic) micGain.gain.value = $('ms').value / 10; });
@@ -690,10 +728,10 @@ $('reset').addEventListener('click', () => { if (recorder?.state === 'recording'
 $('play').addEventListener('click', () => setTimeout(() => { if (ac) $('rec').disabled = false; }, 300));
 [...$('parts').children].forEach((el, i) => {
   el.tabIndex = 0; el.role = 'button'; el.style.cursor = 'pointer';
-  el.addEventListener('click', () => { micPart = i; });
-  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); micPart = i; } });
+  el.addEventListener('click', () => toggle(i));
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(i); } });
 });
-addEventListener('keydown', e => { const i = ['a', 'p', 's'].indexOf(e.key.toLowerCase()); if (i >= 0 && mic) micPart = i; });
+addEventListener('keydown', e => { const i = ['a', 'p', 's'].indexOf(e.key.toLowerCase()); if (i >= 0 && mic) toggle(i); });
 
 /* ---------- Aufnahme: nur das Bild, dazu Mikrofon oder Musik ---------- */
 $('rec').addEventListener('click', () => {

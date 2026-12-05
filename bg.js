@@ -1,5 +1,7 @@
 // Bulgarische Beschriftung fuer den Test mit Angel: ersetzt nur sichtbare Texte, das Programm bleibt unveraendert.
 const words = [
+  ['Alle drei Bereiche gemeinsam (automatisch)', 'Трите части заедно (автоматично)'], ['Teil wird erkannt. Von Hand: oben anklicken oder A, P, S.', 'Трите части реагират на свиренето. Ръчно: щракнете горе или A, P, S.'],
+  ['Kein Ton vom Mikrofon: Gerät und Freigabe prüfen, Stärke erhöhen oder in Chrome öffnen.', 'Не се чува звук от микрофона: проверете устройството и разрешението, увеличете чувствителността или отворете в Chrome.'],
   ['Mikrofon nicht freigegeben oder nicht gefunden.', 'Микрофонът не е разрешен или не е намерен.'],
   ['Teil wählen: oben anklicken oder Tasten A, P, S.', 'Изберете част: щракнете горе или клавиши A, P, S.'],
   ['Aufnahme läuft…', 'Записва се…'], ['⬇ Aufnahme speichern', '⬇ Запази записа'], ['■ Aufnahme beenden', '■ Спри записа'], ['● Aufnehmen', '● Запис'],
