@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Дигиталният дъх: тест</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; color:#e8ecf4; font:14px system-ui, sans-serif; overflow:hidden; }
+  canvas { display:block; position:fixed; inset:0; }
+  header { position:fixed; top:10px; left:14px; right:14px; pointer-events:none; }
+  header b { font-size:15px; }
+  header div { opacity:.7; font-size:12px; margin-top:2px; }
+  #panel { position:fixed; left:10px; right:10px; bottom:10px; max-width:560px; margin:0 auto; background:rgba(14,16,24,.82); border:1px solid #2a2f40; border-radius:12px; padding:12px 14px; }
+  #parts { display:flex; gap:6px; margin-bottom:8px; }
+  #parts span { flex:1; text-align:center; padding:4px 0; border-bottom:3px solid #2a2f40; opacity:.55; }
+  #parts span.on { opacity:1; border-color:#d060ff; }
+  .track { display:grid; grid-template-columns:110px 1fr 44px; gap:10px; align-items:center; margin:6px 0; }
+  input[type=range] { width:100%; height:28px; }
+  .buttons { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+  button { font:600 14px system-ui; color:#fff; background:#1c2130; border:1px solid #556; border-radius:8px; padding:9px 14px; cursor:pointer; }
+  button:focus-visible, input:focus-visible { outline:3px solid #4aa3ff; outline-offset:2px; }
+  #status { font:11px monospace; opacity:.65; margin-top:8px; }
+  #lab { border-top:1px solid #2a2f40; margin-top:6px; padding-top:4px; }
+  #panel { padding:8px 12px; }
+  #parts { margin-bottom:2px; }
+  .track input { height:20px; }
+  .buttons { margin-top:4px; }
+  .buttons button { padding:6px 12px; }
+  #lab summary { cursor:pointer; font-weight:600; }
+  #lab .grid { display:grid; grid-template-columns:1fr 1fr; gap:2px 14px; font-size:12px; margin-top:4px; }
+  #lab label { display:block; }
+  #lab input { height:20px; }
+  #lab .presets { display:flex; gap:6px; margin-top:6px; }
+  #lab button { flex:1; padding:6px; font-size:13px; }
+  .track { margin:2px 0; }
+  #menu > summary { cursor:pointer; font-weight:700; padding:4px 0; }
+  #menu > summary:focus-visible { outline:3px solid #4aa3ff; outline-offset:2px; }
+  #panel { max-height:calc(100% - 70px); overflow:auto; }
+  #panel:has(#menu:not([open])) { left:auto; right:10px; margin:0; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header><b>Дигиталният дъх · работен тест</b><div>▶ Start = примерна музика · 🎤 Микрофон = на живо от микрофона (части: клавиши A, P, S)</div></header>
+
+<div id="panel"><details id="menu" open><summary>Menü</summary>
+  <div id="parts" aria-label="Verlauf"><span>Atem</span><span>Puls</span><span>Spur</span></div>
+  <label class="track"><span style="color:#59c8ff">1 · Luft</span><input id="s0" type="range" min="15" max="100" value="80"><output id="o0">80</output></label>
+  <label class="track"><span style="color:#ff4fd8">2 · Rhythmus</span><input id="s1" type="range" min="15" max="100" value="80"><output id="o1">80</output></label>
+  <label class="track"><span style="color:#ffab4a">3 · Töne</span><input id="s2" type="range" min="15" max="100" value="80"><output id="o2">80</output></label>
+  <label class="track"><span style="color:#8dffb0">Akkordeon</span><input id="sa" type="range" min="0" max="100" value="80"><output id="oa">80</output></label>
+  <label style="display:flex;gap:8px;align-items:center;margin:4px 0">Akkordeon-Probe
+    <select id="ap" style="flex:1;font:13px system-ui;background:#1c2130;color:#fff;border:1px solid #556;border-radius:6px;padding:5px">
+      <option value="1">1 · Tango</option><option value="2">2 · Horo im 7/8-Takt</option><option value="3">3 · Walzer</option></select></label>
+  <div class="buttons" style="margin-bottom:2px">
+    <button id="mic" type="button">🎤 Mikrofon</button>
+    <button id="rec" type="button" disabled>● Aufnehmen</button>
+    <span id="saved"></span>
+  </div>
+  <label class="track"><span>Mikro-Stärke</span><input id="ms" type="range" min="5" max="120" value="35"><output id="om">35</output></label>
+  <div class="buttons">
+    <button id="play" type="button">▶ Start</button>
+    <button id="reset" type="button">↺ Neu</button>
+    <label><input id="calm" type="checkbox"> Weniger Bewegung</label>
+    <label><input id="solo" type="checkbox"> Nur Akkordeon</label>
+  </div>
+  <details id="lab"><summary>Experiment: Fusion</summary>
+    <div class="presets"><button type="button" id="all">„tz“ testen</button></div>
+    <div class="presets"><button type="button" data-p="90,15,70,30">Nebel</button><button type="button" data-p="65,45,120,45">Fäden</button><button type="button" data-p="40,90,100,70">Staub</button></div>
+    <div class="grid">
+      <label>Tiefe<input id="xz" type="range" min="0" max="150" value="100"></label>
+      <label>Unschärfe<input id="xb" type="range" min="0" max="100" value="8"></label>
+      <label>Atemradius in Prozent<input id="xq" type="range" min="100" max="500" step="1" value="374"></label>
+      <label>Atem<input id="xa" type="range" min="0" max="200" value="100"></label>
+      <label>Flugwinkel in Grad<input id="xw" type="range" min="0" max="360" step="10" value="70"></label>
+      <label>Hineinfliegen<input id="xn" type="range" min="0" max="100" value="30"></label>
+      <label>Flugtempo<input id="xo" type="range" min="0" max="100" value="42"></label>
+      <label>Auflösen in Rauch<input id="xd" type="range" min="0" max="100" value="85"></label>
+      <label>Körnung<input id="xg" type="range" min="0" max="100" value="90"></label>
+      <label>Wirbel<input id="xs" type="range" min="20" max="200" value="30"></label>
+      <label>Farbigkeit<input id="xc" type="range" min="0" max="100" value="70"></label>
+    </div>
+  </details>
+  <div id="status" role="status">Lädt…</div></details>
+</div>
+
+<script>
+  window.addEventListener('error', e => { document.getElementById('status').textContent = 'Fehler: ' + (e.message || 'Three.js konnte nicht geladen werden'); }, true);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const $ = id => document.getElementById(id);
+const sliders = [0, 1, 2].map(i => $('s' + i));
+const calm = $('calm');
+calm.checked = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Klang: drei gleichzeitige Spuren ---------- */
+const SEC = 12, CYCLE = 36;
+let ac = null, tracks = [], t0 = 0, cycles = 0, timer = null;
+const level = [0, 0, 0];
+let hit = 0, bright = .3, avgRise = 0, lastHit = 0, newHit = 0;
+
+function buildAudio() {
+  ac = new AudioContext();
+  const out = ac.createGain(); out.gain.value = .7; out.connect(ac.destination);
+  tracks = [0, 1, 2].map(i => {
+    const bus = ac.createGain(), gain = ac.createGain(), an = ac.createAnalyser();
+    an.fftSize = 1024; an.smoothingTimeConstant = .3;
+    gain.gain.value = sliders[i].value / 100;
+    bus.connect(an); an.connect(gain); gain.connect(out);
+    const echo = ac.createDelay(1), fb = ac.createGain();
+    echo.delayTime.value = .48; fb.gain.value = .42;
+    const synth = ac.createGain(), acc = ac.createGain();
+    synth.gain.value = $('solo').checked ? 0 : 1; acc.gain.value = $('sa').value / 100;
+    synth.connect(bus); acc.connect(bus);
+    echo.connect(fb); fb.connect(echo); echo.connect(synth);
+    return { bus, gain, an, echo, synth, acc, wave: new Float32Array(an.fftSize), freq: new Uint8Array(an.frequencyBinCount), prev: new Uint8Array(an.frequencyBinCount) };
+  });
+  t0 = ac.currentTime + .1; cycles = 0;
+  const tick = () => { while (t0 + cycles * CYCLE < ac.currentTime + 2) score(t0 + CYCLE * cycles++); };
+  tick(); timer = setInterval(tick, 500);
+}
+function env(k, at, dur, peak, attack, send) {
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(peak, at + attack);
+  g.gain.setValueAtTime(peak, at + Math.max(attack, dur * .6)); g.gain.linearRampToValueAtTime(0, at + dur);
+  g.connect(tracks[k].synth); if (send) g.connect(tracks[k].echo);
+  return g;
+}
+function tone(k, midi, at, dur, peak, attack, cut, send) {
+  const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut;
+  f.connect(env(k, at, dur, peak, attack, send));
+  for (const det of [-9, 8]) {
+    const o = ac.createOscillator(); o.type = 'sawtooth';
+    o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12); o.detune.value = det;
+    o.connect(f); o.start(at); o.stop(at + dur + .05);
+  }
+}
+function noise(k, at, dur, peak, hz, attack) {
+  const b = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(); s.buffer = b;
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = .9;
+  s.connect(f); f.connect(env(k, at, dur, peak, attack, false)); s.start(at);
+}
+/* ---------- Akkordeon (synthetisch, eigene kleine Testkomposition) ---------- */
+let reedWave = null, reedOwner = null;
+function squeeze(k, midi, at, dur, peak, attack = .07) {
+  if (reedOwner !== ac) {
+    const real = new Float32Array(24), imag = new Float32Array(24);
+    for (let n = 1; n < 24; n++) imag[n] = (n % 2 ? 1 : .65) / Math.pow(n, .85);
+    reedWave = ac.createPeriodicWave(real, imag); reedOwner = ac;
+  }
+  const hz = 440 * Math.pow(2, (midi - 69) / 12);
+  const body = ac.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 1250; body.Q.value = .9; body.gain.value = 7;
+  const top = ac.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 3600;
+  const bellows = ac.createGain(), shake = ac.createOscillator(), depth = ac.createGain();
+  bellows.gain.setValueAtTime(0, at);
+  bellows.gain.linearRampToValueAtTime(peak, at + attack);
+  bellows.gain.linearRampToValueAtTime(peak * 1.25, at + Math.max(attack, dur * .55));
+  bellows.gain.setValueAtTime(peak * 1.05, at + Math.max(attack, dur - .09));
+  bellows.gain.linearRampToValueAtTime(0, at + dur);
+  shake.frequency.value = 5.4; depth.gain.value = peak * .07; shake.connect(depth); depth.connect(bellows.gain);
+  body.connect(top); top.connect(bellows); bellows.connect(tracks[k].acc);
+  // Musette: drei leicht verstimmte Zungen und eine leise Oktave darueber
+  for (const [cents, factor, share] of [[-13, 1, .8], [0, 1, 1], [12, 1, .8], [4, 2, .35]]) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.setPeriodicWave(reedWave); o.frequency.value = hz * factor; o.detune.value = cents; g.gain.value = share / 3;
+    o.connect(g); g.connect(body); o.start(at); o.stop(at + dur + .05);
+  }
+  shake.start(at); shake.stop(at + dur + .05);
+}
+function breathNoise(at, dur, peak, hz, attack) {
+  const b = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = b; f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = .7;
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(peak, at + attack); g.gain.linearRampToValueAtTime(0, at + dur);
+  s.connect(f); f.connect(g); g.connect(tracks[0].acc); s.start(at);
+}
+function accordionTango(at) {
+  const P = at + SEC, S = at + 2 * SEC;
+  // Atem: der Balg holt Luft, lange Toene schwellen an
+  for (let i = 0; i < 3; i++) breathNoise(at + i * 4 + .2, 3.4, .22, 900 + i * 250, 1.8);
+  [[57, .8, 5.2, .05], [64, 2.4, 4.4, .04], [57, 6.4, 5.2, .06], [64, 6.9, 4.7, .045]].forEach(n => squeeze(1, n[0], at + n[1], n[2], n[3], 2));
+  [[76, 3.2, 1.6], [74, 4.9, .9], [72, 8.6, 1.4], [71, 10.1, .6], [69, 10.7, 1.2]].forEach(n => squeeze(2, n[0], at + n[1], n[2], .075, .35));
+  // Puls: Tango-Begleitung links, Melodie rechts
+  const bars = [[45, [57, 60, 64]], [45, [57, 60, 64]], [41, [57, 60, 65]], [43, [55, 59, 62]]];
+  bars.forEach(([root, chord], b) => {
+    const t = P + b * 3;
+    [[0, root], [1.5, root + 7], [2.75, root]].forEach(([o, m]) => squeeze(1, m - 12 + 12, t + o, .28, .19, .015));
+    [.5, 1, 1.25, 2, 2.5].forEach(o => chord.forEach(m => squeeze(1, m, t + o, .15, .055, .012)));
+    breathNoise(t, .14, .18, 2600, .01);
+  });
+  [[76, 0, .5], [75, .5, .25], [76, .75, .75], [81, 1.5, .75], [80, 2.25, .25], [81, 2.5, .5],
+   [84, 3, .75], [83, 3.75, .25], [81, 4, .5], [76, 4.5, 1.4],
+   [77, 6, .5], [76, 6.5, .25], [77, 6.75, .75], [81, 7.5, .75], [79, 8.25, .25], [77, 8.5, .5],
+   [79, 9, .5], [74, 9.5, .5], [71, 10, .5], [74, 10.5, .25], [76, 10.75, 1.15]
+  ].forEach(n => squeeze(2, n[0], P + n[1], n[2] * .94, .095, .025));
+  // Spur: ruhige Melodie ueber liegenden Akkorden
+  [[57, 60, 64], [53, 57, 60], [55, 59, 62], [57, 60, 64]].forEach((chord, i) => chord.forEach(m => squeeze(1, m, S + i * 2.8, 2.9, .026, .8)));
+  [[76, 0, 2.2], [72, 2.2, .6], [69, 2.8, 2.1], [72, 4.9, .7], [74, 5.6, 1.9], [71, 7.5, .9], [76, 8.4, 3.2]]
+    .forEach(n => squeeze(2, n[0], S + n[1], n[2], .08, .3));
+  breathNoise(S + 8.4, 3.4, .16, 700, 2.2);
+}
+
+/* Probe 2: lebhafter Reigen im 7/8-Takt (2+2+3) mit orientalisch gefaerbter Tonleiter auf D */
+function accordionHoro(at) {
+  const P = at + SEC, S = at + 2 * SEC, e = .2, bar = 7 * e;
+  for (let i = 0; i < 3; i++) breathNoise(at + i * 4 + .2, 3.4, .22, 800 + i * 300, 1.8);
+  [[50, .5, 6, .05], [57, 1.5, 5, .035], [50, 6.3, 5.4, .06], [57, 7, 4.6, .04]].forEach(n => squeeze(1, n[0], at + n[1], n[2], n[3], 2));
+  [[74, 2.6, 1.5], [75, 4.6, .7], [78, 5.5, 1.3], [74, 9.2, 2]].forEach(n => squeeze(2, n[0], at + n[1], n[2], .07, .6));
+  const runs = [[74, 75, 78, 79, 81, 79, 78], [81, 82, 81, 79, 78, 75, 74], [79, 81, 82, 84, 82, 81, 79], [78, 79, 78, 75, 74, 72, 74]];
+  for (let b = 0; b < 8; b++) {
+    const t = P + b * bar, minor = b % 4 === 2;
+    [[0, 38], [4, 45]].forEach(([k, m]) => squeeze(1, m, t + k * e, .22, .2, .012));
+    [2, 4, 5].forEach(k => (minor ? [55, 58, 62] : [54, 57, 62]).forEach(m => squeeze(1, m, t + k * e, .13, .05, .01)));
+    runs[b % 4].forEach((m, k) => squeeze(2, m, t + k * e, e * (k === 4 ? 1.4 : .85), k === 0 || k === 2 || k === 4 ? .105 : .075, .012));
+    breathNoise(t, .12, .16, 2400, .01);
+  }
+  [[50, 54, 57], [48, 52, 55], [46, 50, 53], [50, 54, 57]].forEach((chord, i) => chord.forEach(m => squeeze(1, m, S + i * 2.8, 2.9, .028, .8)));
+  [[81, 0, 1.4], [82, 1.4, .4], [81, 1.8, .9], [79, 2.8, 2.4], [77, 5.6, 1.2], [75, 6.8, 1.4], [74, 8.4, 3.2]].forEach(n => squeeze(2, n[0], S + n[1], n[2], .08, .25));
+  breathNoise(S + 8.4, 3.4, .16, 700, 2.2);
+}
+/* Probe 3: ruhiger Walzer im 3/4-Takt */
+function accordionWalzer(at) {
+  const P = at + SEC, S = at + 2 * SEC, beat = .5;
+  for (let i = 0; i < 3; i++) breathNoise(at + i * 4 + .2, 3.4, .22, 650 + i * 200, 1.9);
+  [[[48, 55, 64], 0], [[45, 52, 60], 4], [[41, 48, 57], 8]].forEach(([chord, t]) => chord.forEach(m => squeeze(1, m, at + t + .4, 3.6, .036, 1.8)));
+  [[76, 1.8, 1.8], [79, 5.2, 1.6], [77, 8.9, 2.4]].forEach(n => squeeze(2, n[0], at + n[1], n[2], .065, .7));
+  const bars = [[36, [52, 55, 60]], [33, [52, 57, 60]], [29, [53, 57, 60]], [31, [53, 55, 59]]];
+  for (let b = 0; b < 8; b++) {
+    const [root, chord] = bars[b % 4], t = P + b * 3 * beat;
+    squeeze(1, root + 12, t, .42, .2, .02);
+    [1, 2].forEach(k => chord.forEach(m => squeeze(1, m, t + k * beat, .26, .045, .02)));
+  }
+  [[76, 0, 1], [79, 1, .5], [84, 1.5, 1.5], [83, 3, .5], [81, 3.5, 1], [77, 4.5, 1], [81, 5.5, .5], [79, 6, 1.5],
+   [76, 7.5, 1], [79, 8.5, .5], [88, 9, 1.5], [86, 10.5, .5], [84, 11, .9]].forEach(n => squeeze(2, n[0], P + n[1], n[2] * .93, .085, .045));
+  [[48, 55, 64], [45, 52, 60], [41, 48, 57], [43, 50, 59]].forEach((chord, i) => chord.forEach(m => squeeze(1, m, S + i * 2.8, 2.9, .028, .9)));
+  [[84, 0, 2.6], [81, 2.8, 2.6], [77, 5.6, 1.3], [79, 6.9, 1.4], [76, 8.4, 3.3]].forEach(n => squeeze(2, n[0], S + n[1], n[2], .07, .45));
+  breathNoise(S + 8.4, 3.4, .16, 600, 2.2);
+}
+function accordion(at) { ({ 1: accordionTango, 2: accordionHoro, 3: accordionWalzer })[$('ap').value](at); }
+
+function score(at) {
+  accordion(at);
+  const P = at + SEC, S = at + 2 * SEC;
+  // Atem
+  for (let i = 0; i < 3; i++) noise(0, at + i * 4, 3.8, .45, 600 + i * 350, 2);
+  [3.6, 7.5, 7.7, 11.3].forEach(o => noise(1, at + o, .06, .7, 3200, .004));
+  [[69, 2.2], [76, 5.8], [72, 9.1]].forEach(n => tone(2, n[0], at + n[1], 2.2, .12, .6, 1800, true));
+  // Puls
+  const pat = [0, .5, 1, 1.25, 1.5, 2.25, 2.5];
+  for (let b = 0; b < 4; b++) {
+    const root = [45, 45, 41, 43][b];
+    pat.forEach((p, i) => {
+      const w = P + b * 3 + p;
+      if (i === 0 || i === 4) tone(1, root, w, .35, .38, .008, 900, false);
+      else [root + 12, root + 15].forEach(m => tone(1, m, w, .18, .13, .006, 2600, false));
+    });
+    noise(0, P + b * 3 + .75, .3, .35, 1800, .03); noise(0, P + b * 3 + 2.75, .2, .35, 2400, .02);
+    tone(2, root + 31, P + b * 3 + 1.75, .5, .07, .02, 3000, true);
+  }
+  // Spur
+  [[57, 64, 69], [53, 60, 69], [55, 62, 71], [57, 64, 72]].forEach((ch, i) =>
+    ch.forEach((m, k) => tone(2, m, S + i * 2.8 + k * .5, 4.2 - k * .5, .075, 1.2, 900 + k * 900, true)));
+  for (let i = 0; i < 4; i++) tone(1, 33, S + i * 3, 1.4, .16, .3, 400, false);
+  noise(0, S, 6, .14, 4200, 3); noise(0, S + 6, 5.8, .14, 2800, 3);
+}
+function analyse(now) {
+  newHit = 0;
+  if (!ac || ac.state !== 'running') return;
+  let num = 0, den = 0;
+  tracks.forEach((tr, i) => {
+    tr.an.getFloatTimeDomainData(tr.wave); tr.an.getByteFrequencyData(tr.freq);
+    let sum = 0; for (const v of tr.wave) sum += v * v;
+    const rms = Math.min(1, Math.sqrt(sum / tr.wave.length) * 4.5) * (sliders[i].value / 100);
+    level[i] += (rms - level[i]) * (rms > level[i] ? .4 : .08);
+    let rise = 0;
+    for (let b = 0; b < tr.freq.length; b++) {
+      const w = tr.freq[b] * sliders[i].value / 100;
+      num += b * w; den += w; rise += Math.max(0, tr.freq[b] - tr.prev[b]);
+    }
+    tr.prev.set(tr.freq);
+    if (i === 1) {
+      rise /= tr.freq.length;
+      if (rise > avgRise * 1.8 + 3 && now - lastHit > 160) { newHit = Math.min(1, rise / 22) * sliders[1].value / 100; hit = newHit; lastHit = now; }
+      avgRise += (rise - avgRise) * .08;
+    }
+  });
+  if (den > 800) bright += (Math.min(1, num / den / 110) - bright) * .05;
+}
+
+/* ---------- Bild ---------- */
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const ratio = Math.min(devicePixelRatio, 1.5);
+renderer.setPixelRatio(ratio); renderer.autoClear = false;
+document.body.prepend(renderer.domElement);
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false;
+const quadScene = new THREE.Scene(); quadScene.add(quad);
+const S = innerWidth < 500 ? 160 : 320;
+
+const U = { dof: { value: .08 }, tzAge: { value: 9 }, tzForce: { value: 0 }, stream: { value: 0 }, halo: { value: 3.74 }, grow: { value: 0 }, growRate: { value: 0 }, fill: { value: 0 }, rot: { value: new THREE.Matrix3() }, delta: { value: new THREE.Matrix3() }, depth: { value: 1 }, dolly: { value: 0 }, dollyOld: { value: 0 }, layer: { value: 0 }, backTex: { value: null }, pulse: { value: 0 }, soft: { value: .55 }, face: { value: 0 }, smiley: { value: 1 }, spark: { value: new THREE.Vector2() }, burst: { value: 0 }, flash: { value: 0 }, C: { value: new THREE.Vector2(.5, .68) }, zoom: { value: 1 }, time: { value: 0 }, dt: { value: 0 }, aspect: { value: 1 }, ring: { value: 9 }, power: { value: 0 }, bright: { value: .3 },
+  swirl: { value: 1 }, wt: { value: new THREE.Vector3(1, 0, 0) }, lvl: { value: new THREE.Vector3() }, vol: { value: new THREE.Vector3(.8, .8, .8) },
+  colorful: { value: .45 }, dissolve: { value: .68 }, grain: { value: .35 }, fresh: { value: 1 }, seed: { value: 0 },
+  posTex: { value: null }, smokeTex: { value: null }, texel: { value: new THREE.Vector2() }, deposit: { value: 1 }, ratio: { value: ratio } };
+
+/* Rauch und Partikel benutzen exakt dieselbe Strömung */
+const FLOW = `
+uniform float time, dt, aspect, ring, power, bright, swirl, colorful, zoom; uniform vec3 wt, lvl, vol; uniform vec2 C, spark; uniform float flash, smiley, pulse, depth, dolly, dollyOld, grow, growRate; uniform mat3 rot;
+const float D = 1.5;
+float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.);
+  return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+float fbm(vec2 p){ return .55*n(p) + .3*n(mat2(1.6,1.2,-1.2,1.6)*p+7.) + .15*n(mat2(1.4,-3.8,3.8,1.4)*p+13.); }
+vec2 curl(vec2 p){ float e = .04;
+  return vec2(fbm(p+vec2(0,e)) - fbm(p-vec2(0,e)), fbm(p-vec2(e,0)) - fbm(p+vec2(e,0))) / (2.*e); }
+vec2 flow(vec2 p){
+  float r = length(p) + 1e-4; vec2 o = p / r;
+  vec2 v = curl(p*3.1 + vec2(0., -time*.17)) * (.045 + .03*wt.y + .1125*wt.z) * swirl
+         + curl(p*8.3 + vec2(time*.13, 4.)) * (.016 + .035*bright*wt.z) * swirl;
+  v += vec2(0., .065) * wt.x;
+  v += o * (.012*wt.x + wt.y*.65*power*exp(-pow((r-ring)*12., 2.)));
+  v += vec2(-o.y, o.x) * .105 * wt.z;
+  v -= o * max(0., r - .4 + .09*wt.z) * (.4 + .5*wt.z);
+  v.x -= p.x * .11 * wt.z;
+  return v;
+}
+vec2 source(float g){
+  float a = time*(.24 + .6*wt.z) + g*2.094;
+  return wt.x*vec2((g-1.)*.075 + .02*sin(time*.7+g), -.2) + wt.y*.085*vec2(cos(a), sin(a)) + wt.z*vec2(.165*cos(a), .21*sin(a*1.3));
+}
+vec2 poke(vec2 screen){ vec2 k = screen - spark; return k / (length(k) + 1e-4) * pulse * .6 * exp(-dot(k, k) * 120.); }
+float strengthOf(float w){ return floor(w) * .01; }
+float ageOf(float w){ return fract(w) * 10.; }
+float pack(float strength, float age){ return floor(strength*100. + .5) + clamp(age, 0., 9.99) * .1; }
+vec3 tint(float g){
+  vec3 c = g < .5 ? vec3(.36, .64, 1.) : g < 1.5 ? vec3(1., .36, .64) : vec3(1., .67, .34);
+  return mix(vec3(.78, .82, .9), c, colorful);
+}`;
+const vert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const material = (fragmentShader, vertexShader = vert, extra = {}) => new THREE.ShaderMaterial({ uniforms: U, vertexShader, fragmentShader, depthTest: false, depthWrite: false, ...extra });
+
+const move = material(`varying vec2 vUv; uniform sampler2D posTex; uniform float fresh, seed, burst, face; ${FLOW}
+void main(){
+  vec4 s = texelFetch(posTex, ivec2(gl_FragCoord.xy), 0);
+  vec2 id = gl_FragCoord.xy; float g = mod(floor(id.x), 3.), life = 1.1 + 5. * pow(h(id*.173), 1.6);
+  float str = strengthOf(s.w), age = ageOf(s.w);
+  if (fresh > .5 || age > life) {
+    float r1 = h(id + seed), r2 = h(id*1.37 + seed*2.1 + 5.), r3 = h(id*.71 + seed*3.7 + 11.), r4 = h(id*2.9 + seed*1.9 + 3.);
+    float level = g < .5 ? lvl.x : g < 1.5 ? lvl.y : lvl.z;
+    float size = .018 + .028*wt.x + .03*level;
+    vec2 off = vec2(cos(r1*6.2832), sin(r1*6.2832)) * sqrt(-log(max(r2, 1e-4))) * size;
+    off += curl(off*38. + time*.6 + g*5.) * .012;
+    float a = time*(.24 + .6*wt.z) + g*2.094;
+    float z = (g - 1.) * .11 + .05*sin(time*.5 + g*2.) + wt.z * .15*sin(a*.8 + 1.) + (r4 - .5 + h(id*5.3 + seed) - .5) * size * 3.4;
+    gl_FragColor = vec4(source(g) + off, z * depth, pack(level, fresh > .5 ? r3*life : r3*dt));
+  } else {
+    vec3 own = vec3(curl(s.xy*15. + s.z*9. + h(id*.31)*3. + time*.2), (n(s.yx*13. + time*.25) - .5) * 3. * depth) * .011 * min(age, 2.) * swirl;
+    vec3 u = vec3(flow(s.xy + s.z * vec2(.14, -.1)), 0.);
+    u.z = ((fbm(s.xy*3.6 + vec2(s.z*3.1, -time*.14)) - .5) * (.12 + .18*wt.z) + wt.x * .06 * sin(time*.8)) * depth;
+    u += vec3(-s.z, 0., s.x) * .52 * wt.z * depth;
+    u.z -= sign(s.z) * max(0., abs(s.z) - .3) * .8;
+    if (h(id*.913) < .11) {
+      float r = length(s.xy) + 1e-4; vec2 o = s.xy / r;
+      u.xy += o * wt.z * (.17 * smoothstep(.25, .9, age) + max(0., r - .31) * .9);
+    }
+    vec3 seen = rot * s.xyz;
+    float persp = D / max(.3, D - clamp(seen.z, -.8, .8) - dolly);
+    u += transpose(rot) * vec3(poke(seen.xy * persp), 0.);
+    gl_FragColor = vec4(s.xyz + (u + own) * dt, pack(str, age + dt));
+  }
+}`);
+
+const advect = material(`varying vec2 vUv; uniform sampler2D smokeTex; uniform vec2 texel; uniform mat3 delta; uniform float dissolve, layer; ${FLOW}
+void main(){
+  float persp = D / max(.3, D - layer - dolly);
+  vec2 p = (vUv - C) * vec2(aspect, 1.) / zoom / persp;
+  vec3 old = delta * vec3(p, layer);
+  vec2 q = old.xy * (D / max(.3, D - old.z - dollyOld)) * zoom / vec2(aspect, 1.) + C - (flow(p) * persp + poke(p * persp) + p * persp * growRate / (1. + grow)) * dt * zoom / vec2(aspect, 1.);
+  vec3 c = texture2D(smokeTex, q).rgb;
+  vec3 b = .25 * (texture2D(smokeTex, q + vec2(texel.x, 0)).rgb + texture2D(smokeTex, q - vec2(texel.x, 0)).rgb
+                + texture2D(smokeTex, q + vec2(0, texel.y)).rgb + texture2D(smokeTex, q - vec2(0, texel.y)).rgb);
+  c = mix(c, b, min(1., dt * (4. + 10. * dissolve)));
+  float fade = mix(2.4, .35, dissolve) * (1. + .5*wt.y + .15*wt.z);
+  gl_FragColor = vec4(c * exp(-dt * fade), 1.);
+}`);
+
+const dotVert = `uniform sampler2D posTex; uniform float deposit, grain, ratio, layer, dof; ${FLOW}
+varying vec3 vCol;
+void main(){
+  vec4 s = texelFetch(posTex, ivec2(position.xy), 0);
+  float str = strengthOf(s.w), years = ageOf(s.w);
+  vec2 id = position.xy + .5; float g = mod(floor(id.x), 3.), life = 1.1 + 5. * pow(h(id*.173), 1.6);
+  float age = clamp(years / life, 0., 1.), env = smoothstep(0., .12, age) * (1. - smoothstep(.55, 1., age));
+  float volume = g < .5 ? vol.x : g < 1.5 ? vol.y : vol.z;
+  float strength = (.12 + 1.5*str) * volume * volume;
+  if (h(id*.913) < .11) strength *= 1. + 1.1 * wt.z;
+  vec3 v = rot * s.xyz;
+  float room = D - clamp(v.z, -.8, .8) - dolly, persp = D / max(.2, room);
+  vec2 screen = v.xy * persp * (1. + grow);
+  { vec2 k = screen - spark; strength *= 1. - .85 * min(1., pulse * 1.3) * exp(-dot(k, k) * 300.); }
+  float near = smoothstep(-.3, .3, v.z), front = smoothstep(-.09, .09, v.z);
+  float rare = pow(h(id*.537), 7.);
+  gl_Position = vec4((screen * zoom / vec2(aspect, 1.) + C) * 2. - 1., 0., 1.);
+  if (deposit > .5) { gl_PointSize = 2. * persp; vCol = tint(g) * strength * env * dt * .3 * (layer > 0. ? front : 1. - front); }
+  else {
+    float base = (1. + 2.2*rare) * ratio * pow(persp, 1.4);
+    float wide = base + smoothstep(.04, .4, abs(v.z)) * dof * ratio * (6. + 22.*rare);
+    gl_PointSize = min(wide, 44.);
+    vCol = mix(tint(g), vec3(1.), .25*(1.-age)) * strength * env * (1. - .8*age) * grain * (.05 + .8*rare);
+    vCol *= mix(.5, 1.45, near) * mix(vec3(.82, .9, 1.08), vec3(1.04, 1., .97), near) / (1. + .25 * max(0., persp - 1.2));
+    vCol *= pow(base / wide, 2.05);
+  }
+  vCol *= smoothstep(.16, .5, room);
+}`;
+const dotFrag = `varying vec3 vCol; uniform float deposit;
+void main(){ float d = length(gl_PointCoord - .5) * 2.; float soft = deposit > .5 ? 1. : smoothstep(1., .1, d); gl_FragColor = vec4(vCol * soft, 1.); }`;
+const dotMat = material(dotFrag, dotVert, { transparent: true, blending: THREE.AdditiveBlending });
+const geo = new THREE.BufferGeometry(), refs = new Float32Array(S * S * 3);
+for (let i = 0; i < S * S; i++) refs.set([i % S, Math.floor(i / S), 0], i * 3);
+geo.setAttribute('position', new THREE.BufferAttribute(refs, 3));
+const dots = new THREE.Points(geo, dotMat); dots.frustumCulled = false;
+const dotScene = new THREE.Scene(); dotScene.add(dots);
+
+const display = material(`varying vec2 vUv; uniform sampler2D smokeTex, backTex; uniform vec2 texel, C, spark; uniform float time, flash, zoom, aspect, smiley, pulse, fill, grow, dolly, halo, stream, tzAge, tzForce;
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 smoke(vec2 uv){
+  vec3 front = texture2D(smokeTex, uv).rgb, back = texture2D(backTex, uv).rgb;
+  return front + back * vec3(.94, .97, 1.03) * (.8 + .2 * exp(-dot(front, vec3(.333)) * 1.5));
+}
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+float clouds(vec2 p){ float s = 0., a = .52; for (int i = 0; i < 5; i++) { s += a * vn(p); p = mat2(1.6,1.2,-1.2,1.6) * p + 3.1; a *= .5; } return s; }
+void main(){
+  vec3 c = smoke(vUv);
+  vec3 glow = vec3(0.);
+  float turn = h(vUv * 517.) * 6.2832;
+  for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996 + turn, r = .012 + .0042 * float(i); glow += smoke(vUv + r * vec2(cos(a), sin(a))); }
+  glow = min(glow / 12., vec3(.7));
+  float lum = dot(c, vec3(.333)), side = dot(smoke(vUv + texel * vec2(-3., 4.)), vec3(.333));
+  float light = 1. + clamp((lum - side) / (lum + side + .08), -.45, .7);
+  vec3 col = 1. - exp(-(c * light + glow * .55) * 1.55);
+  float cover = dot(col, vec3(.333));
+  float q = length((vUv - C) * vec2(aspect, 1.) / zoom - spark);
+  col *= 1. - .93 * min(1., pulse * 1.35) * exp(-q*q*300.);
+  col += vec3(.8, .74, .96) * pulse * .2 * exp(-pow((q - .075 * (1.4 - pulse)) * 55., 2.));
+  {
+    vec2 b = (vUv - C) * vec2(aspect, 1.) / zoom - vec2(0., -.05);
+    vec2 k = (vUv - C) * vec2(aspect, 1.) / zoom - spark;
+    float kd = length(k) + 1e-4, edge = .05 + .4 * tzAge;
+    float wave = exp(-pow((kd - edge) / (.04 + .05 * tzAge), 2.)) * tzForce * exp(-1.4 * tzAge);
+    b -= k / kd * wave * .085;
+    float figure = .23 * 1.5 / (1.5 - dolly);
+    vec2 warp = vec2(clouds(b * 2.1 + vec2(0., -time * .018)), clouds(b * 2.1 + vec2(5.2, time * .015)));
+    float f = clouds(b * 2.6 + 1.4 * warp + vec2(time * .006, -time * .014));
+    float away = length(b) + .09 * (warp.y - .5);
+    float front = figure * halo * smoothstep(0., .95, fill);
+    float inside = 1. - smoothstep(front * .3, front * 1.05 + .05, away);
+    float mist = inside * (.22 + .78 * smoothstep(.28, .82, f)) * smoothstep(0., .5, fill) * (1. - .45 * smoothstep(.1, figure * halo, away));
+    vec3 tone = mix(vec3(.12, .17, .28), vec3(.25, .2, .23), clamp(warp.x, 0., 1.));
+    mist *= 1. - .65 * tzForce * exp(-2.4 * tzAge) * (1. - smoothstep(edge * .4, edge, kd));
+    mist *= 1. + 2.1 * wave;
+    col += tone * mist * 1.75 * (1. - .7 * min(1., cover * 1.6));
+    col += vec3(.34, .43, .68) * wave * (.09 + .35 * min(1., fill));
+  }
+  col += vec3(.006, .008, .013) + (h(vUv * 913. + fract(time)) - .5) * .018;
+  gl_FragColor = vec4(col, 1.);
+}`);
+
+const options = { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+let pa = new THREE.WebGLRenderTarget(S, S, options), pb = new THREE.WebGLRenderTarget(S, S, options), layers = [];
+function wipe(...targets) { for (const t of targets) { renderer.setRenderTarget(t); renderer.clear(); } renderer.setRenderTarget(null); }
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  const k = Math.min(1, 960 / Math.max(innerWidth, innerHeight));
+  const w = Math.round(innerWidth * k), hh = Math.round(innerHeight * k);
+  layers.forEach(l => l.buf.forEach(t => t.dispose()));
+  layers = [-.14, .14].map(z => ({ z, buf: [0, 1].map(() => new THREE.WebGLRenderTarget(w, hh, { type: THREE.HalfFloatType, depthBuffer: false })) }));
+  wipe(...layers.flatMap(l => l.buf));
+  U.aspect.value = innerWidth / innerHeight; U.texel.value.set(1 / w, 1 / hh);
+}
+addEventListener('resize', resize); resize();
+function resetLook() { U.tzAge.value = 9; U.tzForce.value = 0; breath = mistLevel = 0; U.grow.value = U.growRate.value = U.fill.value = 0; flight = 0; nearer = 0; drag = [0, 0]; yaw = pitch = 0; U.dolly.value = U.dollyOld.value = 0; faceNo = 0; queue = []; U.flash.value = U.pulse.value = 0; delete document.body.dataset.klicks; U.fresh.value = 1; U.ring.value = 9; U.power.value = 0; wipe(pa, pb, ...layers.flatMap(l => l.buf)); }
+wipe(pa, pb);
+
+const lab = ['xd', 'xg', 'xs', 'xc'].map(id => $(id));
+document.querySelectorAll('#lab [data-p]').forEach(btn => btn.addEventListener('click', () => btn.dataset.p.split(',').forEach((v, i) => lab[i].value = v)));
+
+function pass(mat, target) { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, cam); }
+let faceNo = 0, queue = [];
+addEventListener('keydown', e => { if (['1', '2', '3'].includes(e.key)) $('menu').open = true; });
+$('all').addEventListener('click', () => { queue = [1]; });
+let yaw = 0, pitch = 0, flight = 0, nearer = 0, drag = [0, 0], grabbed = null;
+const view = renderer.domElement, fingers = new Map();
+view.style.touchAction = 'none';
+const approach = step => { nearer = Math.max(-.6, Math.min(1.1, nearer + step)); };
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+view.addEventListener('wheel', e => { e.preventDefault(); approach(-e.deltaY * .0012); }, { passive: false });
+view.addEventListener('pointerdown', e => { fingers.set(e.pointerId, [e.clientX, e.clientY]); grabbed = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); });
+view.addEventListener('pointermove', e => {
+  if (!fingers.has(e.pointerId)) return;
+  const before = fingers.size === 2 ? spread() : 0;
+  fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (before) { approach((spread() - before) * .004); return; }
+  grabbed = [e.clientX, e.clientY];
+});
+for (const end of ['pointerup', 'pointercancel']) view.addEventListener(end, e => fingers.delete(e.pointerId));
+function moveCamera(dt) {
+  const still = calm.checked, speed = still ? 0 : $('xo').value / 60, angle = $('xw').value * Math.PI / 180;
+  flight += dt * speed;
+  const wantYaw = drag[0] + (still ? 0 : $('xw').value >= 360 ? flight * .3 : angle / 2 * Math.sin(flight * .25));
+  const wantPitch = drag[1] + (still ? 0 : .2 * Math.sin(flight * .17) * Math.min(1, angle));
+  const cruise = still ? 0 : $('xn').value / 100 * 1.1 * (.5 - .5 * Math.cos(flight * .19));
+  const k = Math.min(1, dt * 4), before = U.rot.value.clone();
+  U.dollyOld.value = U.dolly.value;
+  U.dolly.value += (Math.max(-.5, Math.min(1.15, cruise + nearer)) - U.dolly.value) * k;
+  yaw += (wantYaw - yaw) * k; pitch += (wantPitch - pitch) * k;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  U.rot.value.set(cy, 0, sy, sp * sy, cp, -sp * cy, -cp * sy, sp, cp * cy);
+  U.delta.value.copy(before).multiply(U.rot.value.clone().transpose());
+}
+let breath = 0, mistLevel = 0, hissBefore = 0;
+function inhale(dt) {
+  const strength = $('xa').value / 100, calmer = calm.checked ? .3 : 1;
+  const air = ac ? Math.max(0, Math.min(1, (level[0] - .012) / .15)) * wt[0] : 0;
+  breath += (air - breath) * Math.min(1, dt * (air > breath ? 1. : .65));
+  mistLevel += (air - mistLevel) * Math.min(1, dt * (air > mistLevel ? .75 : .5));
+  const before = U.grow.value;
+  U.grow.value = .2 * breath * Math.min(1, strength) * calmer;
+  U.growRate.value = (U.grow.value - before) / dt;
+  U.fill.value = Math.min(1.4, mistLevel * strength) * calmer;
+  U.halo.value = $('xq').value / 100;
+  U.stream.value += dt * .16 * U.fill.value + U.growRate.value * 1.7;
+  document.body.dataset.atem = U.grow.value.toFixed(3) + ' ' + U.fill.value.toFixed(2);
+}
+function place() {
+  const free = Math.max(.25, $('panel').getBoundingClientRect().top / innerHeight);
+  U.C.value.y = 1 - free * .56; U.zoom.value = Math.min(1, free * 1.35);
+}
+function draw(dt, push) {
+  place();
+  const idle = ac ? 0 : .22;
+  if (push) { U.ring.value = .02; U.power.value = push; }
+  U.pulse.value *= Math.exp(-2.8 * dt);
+  U.tzAge.value += dt;
+  const open = Math.min(1, wt[0] + .4 * wt[2]);
+  const test = queue.length ? queue.shift() : 0;
+  let hiss = 0;
+  if (ac) { const f = tracks[1].freq; for (let i = 50; i < 100; i++) hiss += f[i] / 50; }
+  const inAtem = ac && (mic ? micPart === 0 : Math.max(0, ac.currentTime - t0) % CYCLE < SEC - .15);
+  const click = push && inAtem && hiss - hissBefore > 13;
+  hissBefore += (hiss - hissBefore) * Math.min(1, dt * 5);
+  if (click || test) {
+    const a = Math.random() * 6.283, d = .1 + .13 * Math.random();
+    U.spark.value.set(Math.cos(a) * d, Math.sin(a) * d * .8);
+    U.pulse.value = test ? .9 : (.55 + .45 * push) * open;
+    U.tzAge.value = 0; U.tzForce.value = U.pulse.value;
+    document.body.dataset.klicks = 1 + Number(document.body.dataset.klicks || 0);
+  }
+  U.ring.value += dt * .7; U.power.value *= Math.exp(-2.4 * dt);
+  U.time.value = time; U.dt.value = dt; U.bright.value = bright; U.seed.value = Math.random() * 100;
+  U.wt.value.set(...wt);
+  U.lvl.value.set(...level.map(l => l + idle));
+  U.vol.value.set(...sliders.map(s => s.value / 100));
+  U.dissolve.value = lab[0].value / 100; U.grain.value = lab[1].value / 100; U.swirl.value = lab[2].value / 100; U.colorful.value = lab[3].value / 100;
+
+  U.dof.value = $('xb').value / 100; U.depth.value = $('xz').value / 100;
+  inhale(dt);
+  moveCamera(dt);
+  U.posTex.value = pa.texture; pass(move, pb); [pa, pb] = [pb, pa]; U.fresh.value = 0;
+  for (const l of layers) {
+    U.layer.value = l.z;
+    U.smokeTex.value = l.buf[0].texture; pass(advect, l.buf[1]);
+    U.posTex.value = pa.texture; U.smokeTex.value = null; U.deposit.value = 1; renderer.render(dotScene, cam);
+    l.buf.reverse();
+  }
+}
+function present() {
+  U.backTex.value = layers[0].buf[0].texture; U.smokeTex.value = layers[1].buf[0].texture; pass(display, null);
+  U.backTex.value = null; U.smokeTex.value = null; U.posTex.value = pa.texture; U.deposit.value = 0;
+  U.grain.value = lab[1].value / 100; U.colorful.value = lab[3].value / 100; U.vol.value.set(...sliders.map(s => s.value / 100));
+  renderer.render(dotScene, cam);
+}
+
+let wt = [1, 0, 0], time = 0, last = performance.now(), fps = 60, shown = 0;
+function resetParticles() { time = 0; resetLook(); }
+function frame(now) {
+  const raw = Math.max(.001, (now - last) / 1000); last = now;
+  fps += (1 / raw - fps) * .05;
+  const paused = ac && ac.state !== 'running';
+  const dt = paused ? 0 : Math.min(raw, .05) * (calm.checked ? .35 : 1);
+  analyse(now); hit *= Math.exp(-4 * dt);
+  const elapsed = ac ? Math.max(0, ac.currentTime - t0) : 0;
+  const part = mic ? micPart : Math.floor((elapsed % CYCLE) / SEC);
+  if (dt) {
+    wt = wt.map((v, i) => v + ((i === part ? 1 : 0) - v) * Math.min(1, dt * (part === 2 ? 1.65 : 1.1)));
+    time += dt;
+    draw(dt, calm.checked ? 0 : newHit);
+  }
+  present();
+  [...$('parts').children].forEach((el, i) => el.classList.toggle('on', !!ac && i === part));
+  if (now - shown > 400) {
+    shown = now;
+    $('status').textContent = `${Math.round(fps)} FPS · Pegel ${level.map(v => v.toFixed(2)).join(' / ')}`;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- Bedienung ---------- */
+$('play').addEventListener('click', async () => {
+  if (!ac) { buildAudio(); await ac.resume(); }
+  else if (ac.state === 'running') await ac.suspend();
+  else await ac.resume();
+  $('play').textContent = ac && ac.state === 'running' ? '❚❚ Pause' : '▶ Weiter';
+});
+$('reset').addEventListener('click', () => {
+  clearInterval(timer); if (ac) ac.close(); ac = null;
+  sliders.forEach((s, i) => { s.value = 80; $('o' + i).textContent = '80'; });
+  level.fill(0); hit = 0; wt = [1, 0, 0]; resetParticles();
+  $('play').textContent = '▶ Start';
+});
+sliders.forEach((s, i) => s.addEventListener('input', () => {
+  $('o' + i).textContent = s.value;
+  if (ac) tracks[i].gain.gain.setTargetAtTime(s.value / 100, ac.currentTime, .05);
+}));
+addEventListener('keydown', e => { const i = ['1', '2', '3'].indexOf(e.key); if (i >= 0) sliders[i].focus(); });
+$('sa').addEventListener('input', () => {
+  $('oa').textContent = $('sa').value;
+  if (ac) tracks.forEach(t => t.acc.gain.setTargetAtTime($('sa').value / 100, ac.currentTime, .05));
+});
+$('solo').addEventListener('change', () => {
+  if (ac) tracks.forEach(t => t.synth.gain.setTargetAtTime($('solo').checked ? 0 : 1, ac.currentTime, .05));
+});
+$('ap').addEventListener('change', async () => {
+  if (!ac || mic) return;
+  const running = ac.state === 'running';
+  clearInterval(timer); ac.close(); buildAudio(); await ac.resume();
+  if (!running) await ac.suspend();
+  $('play').textContent = running ? '❚❚ Pause' : '▶ Weiter';
+});
+/* ---------- Mikrofon (Zwischentest) ---------- */
+let mic = false, micPart = 0, micStream = null, micGain = null, recorder = null;
+function say(text) { $('saved').textContent = text; }
+function stopMic() {
+  micStream?.getTracks().forEach(t => t.stop());
+  micStream = null; mic = false; $('mic').textContent = '🎤 Mikrofon';
+}
+async function startMic() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { say('Mikrofon nicht freigegeben oder nicht gefunden.'); return; }
+  clearInterval(timer); if (ac) await ac.close();
+  ac = new AudioContext(); micStream = stream;
+  const input = ac.createMediaStreamSource(stream);
+  micGain = ac.createGain(); micGain.gain.value = $('ms').value / 10;
+  const sink = ac.createGain(); sink.gain.value = 0; sink.connect(ac.destination);   // nichts auf die Lautsprecher: keine Rueckkopplung
+  input.connect(micGain);
+  tracks = [0, 1, 2].map(i => {
+    const an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .3;
+    if (i === 2) { const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = .5; micGain.connect(f); f.connect(an); }
+    else micGain.connect(an);
+    an.connect(sink);
+    const unused = ac.createGain();
+    return { an, gain: unused, synth: unused, acc: unused, wave: new Float32Array(an.fftSize), freq: new Uint8Array(an.frequencyBinCount), prev: new Uint8Array(an.frequencyBinCount) };
+  });
+  t0 = ac.currentTime; mic = true; level.fill(0);
+  await ac.resume();
+  $('play').textContent = '❚❚ Pause'; $('mic').textContent = '🎤 Mikrofon läuft'; $('rec').disabled = false;
+  say('Teil wählen: oben anklicken oder Tasten A, P, S.');
+}
+$('mic').addEventListener('click', () => { if (!mic) startMic(); });
+$('ms').addEventListener('input', () => { $('om').textContent = $('ms').value; if (mic) micGain.gain.value = $('ms').value / 10; });
+$('reset').addEventListener('click', () => { if (recorder?.state === 'recording') recorder.stop(); stopMic(); $('rec').disabled = true; say(''); });
+$('play').addEventListener('click', () => setTimeout(() => { if (ac) $('rec').disabled = false; }, 300));
+[...$('parts').children].forEach((el, i) => {
+  el.tabIndex = 0; el.role = 'button'; el.style.cursor = 'pointer';
+  el.addEventListener('click', () => { micPart = i; });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); micPart = i; } });
+});
+addEventListener('keydown', e => { const i = ['a', 'p', 's'].indexOf(e.key.toLowerCase()); if (i >= 0 && mic) micPart = i; });
+
+/* ---------- Aufnahme: nur das Bild, dazu Mikrofon oder Musik ---------- */
+$('rec').addEventListener('click', () => {
+  if (recorder?.state === 'recording') { recorder.stop(); return; }
+  if (!ac) return;
+  const picture = renderer.domElement.captureStream(30);
+  if (mic) micStream.getAudioTracks().forEach(t => picture.addTrack(t.clone()));
+  else { const out = ac.createMediaStreamDestination(); tracks.forEach(t => t.gain.connect(out)); out.stream.getAudioTracks().forEach(t => picture.addTrack(t)); }
+  const parts = [];
+  recorder = new MediaRecorder(picture, { mimeType: 'video/webm', videoBitsPerSecond: 12000000 });
+  recorder.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  recorder.onstop = () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(parts, { type: 'video/webm' }));
+    link.download = 'digitaler-atem-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.webm';
+    link.textContent = '⬇ Aufnahme speichern'; link.style.color = '#8dffb0';
+    $('saved').replaceChildren(link); $('rec').textContent = '● Aufnehmen';
+  };
+  recorder.start(500); $('rec').textContent = '■ Aufnahme beenden'; say('Aufnahme läuft…');
+});
+</script>
+<script src="bg.js"></script>
+</body>
+</html>
