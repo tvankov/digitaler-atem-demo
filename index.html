@@ -564,7 +564,7 @@ function draw(dt, push) {
   if (ac) { const f = tracks[1].freq; for (let i = 50; i < 100; i++) hiss += f[i] / 50; }
   const inAtem = ac && (mic ? ($('auto').checked || chosen[0]) : Math.max(0, ac.currentTime - t0) % CYCLE < SEC - .15);
   const jump = hiss - hissBefore;
-  const click = push && inAtem && jump > 13;
+  const click = push && inAtem && jump > 13 && !(mic && performance.now() - noteFired < 300);
   hissBefore += (hiss - hissBefore) * Math.min(1, dt * 5);
   if (click || test) {
     const a = Math.random() * 6.283, d = .1 + .13 * Math.random();
@@ -607,7 +607,7 @@ function frame(now) {
   const dt = paused ? 0 : Math.min(raw, .05) * (calm.checked ? .35 : 1);
   analyse(now); hit *= Math.exp(-4 * dt);
   const elapsed = ac ? Math.max(0, ac.currentTime - t0) : 0;
-  if (mic && ac.state === 'running') { bandLevels(raw); if ($('auto').checked) listenForPart(raw, now); }
+  if (mic && ac.state === 'running') { bandLevels(raw); if (calibrating >= FLOOR_FRAMES) noteHole(raw, now); if ($('auto').checked) listenForPart(raw, now); }
   const part = mic ? micPart : Math.floor((elapsed % CYCLE) / SEC);
   if (dt) {
     wt = wt.map((v, i) => v + ((mic ? ($('auto').checked ? blend[i] : chosenWeight(i)) : (i === part ? 1 : 0)) - v) * Math.min(1, dt * (part === 2 ? 1.65 : 1.1)));
@@ -683,7 +683,7 @@ function bandLevels(dt) {
   const k = 1 - Math.pow(1 - .4, dt * 60), r = 1 - Math.pow(1 - .08, dt * 60);
   target.forEach((t, i) => { const v = t * sliders[i].value / 100; level[i] += (v - level[i]) * (v > level[i] ? k : r); });
 }
-let stereo = false, side = [];
+let stereo = false, side = [], jumpPeak = 25, notePeak = .02, pitchAn = null, pitchWave = null, noteHz = 0, noteSince = 0, noteFired = 0, pitchSkip = 0, quiet = true, lastHz = 0;
 /* Ort und Groesse eines "tz": Hoehe nach Lage des Zischens, links/rechts nach Stereo-Lage, Durchmesser nach Staerke */
 function tzSpot(jump) {
   const f = tracks[1].freq; let sum = 0, mass = 0;
@@ -696,9 +696,56 @@ function tzSpot(jump) {
     const r = side.map(s => { s.an.getFloatTimeDomainData(s.wave); return rmsOf(s.wave); });
     if (r[0] + r[1] > 1e-5) x = (r[1] - r[0]) / (r[0] + r[1]) * .34;
   }
-  U.tzSize.value = Math.max(.6, Math.min(2.2, .6 + (jump - 13) / 70));
+  jumpPeak = Math.max(25, jumpPeak * .97, jump);
+  U.tzSize.value = .5 + 1.9 * Math.pow(Math.max(0, Math.min(1, (jump - 13) / (jumpPeak - 13))), 1.2);
   U.spark.value.set(x, y);
   document.body.dataset.tz = [x, y, U.tzSize.value].map(v => v.toFixed(2)).join(' ');
+}
+/* Gespielte Toene: jeder neue Ton setzt eine Blase, Hoehe nach Tonhoehe (tief unten, hoch oben), Groesse nach Lautstaerke */
+const NOTE_LOW = 220, NOTE_OCTAVES = 1.5;   // unten A3, oben D#5
+function findPitch() {
+  pitchAn.getFloatTimeDomainData(pitchWave);
+  const sr = ac.sampleRate, N = 1024, lo = Math.floor(sr / 1200), hi = Math.floor(sr / 90);
+  let e0 = 0; for (let i = 0; i < N; i++) e0 += pitchWave[i] * pitchWave[i];
+  const rms = Math.sqrt(e0 / N);
+  if (rms < .004) return { rms, hz: 0 };
+  let best = 0, bestLag = 0; const r = new Float32Array(hi + 2);
+  for (let lag = lo; lag <= hi; lag++) {
+    let sum = 0, e1 = 0;
+    for (let i = 0; i < N; i++) { sum += pitchWave[i] * pitchWave[i + lag]; e1 += pitchWave[i + lag] * pitchWave[i + lag]; }
+    r[lag] = sum / Math.sqrt(e0 * e1 + 1e-12);
+  }
+  // erstes deutliches Maximum (kleinster Abstand), nicht Obertoene des doppelten Abstands
+  for (let lag = lo + 1; lag < hi; lag++) if (r[lag] > .6 && r[lag] >= r[lag - 1] && r[lag] >= r[lag + 1]) { best = r[lag]; bestLag = lag; break; }
+  if (!bestLag) return { rms, hz: 0 };
+  const a = r[bestLag - 1], b = r[bestLag], c = r[bestLag + 1], shift = (a - c) / (2 * (a - 2 * b + c) || 1);
+  return { rms, hz: sr / (bestLag + shift) };
+}
+function noteHole(dt, now) {
+  if (!pitchAn || (pitchSkip = (pitchSkip + 1) % 2)) return;
+  const { rms, hz } = findPitch();
+  notePeak = Math.max(.02, notePeak * .9993, rms);
+  if (!hz) { noteHz = 0; lastHz = 0; quiet = true; return; }
+  const steady = lastHz > 0 && Math.abs(Math.log2(hz / lastHz)) < .02;   // erst messen, wenn der Ton steht
+  lastHz = hz;
+  if (!steady) return;
+  const change = noteHz > 0 && Math.abs(Math.log2(hz / noteHz)) > .06;
+  if (quiet || change) {
+    if (now - noteFired > 140) {
+      const y = Math.max(-1, Math.min(1, (Math.log2(hz / NOTE_LOW) / NOTE_OCTAVES - .5) * 2)) * .3;
+      let x = (Math.random() - .5) * .16;
+      if (stereo && side.length) {
+        const q = side.map(s => { s.an.getFloatTimeDomainData(s.wave); return rmsOf(s.wave); });
+        if (q[0] + q[1] > 1e-5) x = (q[1] - q[0]) / (q[0] + q[1]) * .34;
+      }
+      const size = .5 + 1.9 * Math.pow(Math.min(1, rms / notePeak), 1.2);
+      U.tzSize.value = size; U.spark.value.set(x, y);
+      U.pulse.value = .85; U.tzAge.value = 0; U.tzForce.value = .85;
+      noteFired = now;
+      document.body.dataset.ton = [hz, y, size].map(v => v.toFixed(2)).join(' ');
+    }
+    noteHz = hz; quiet = false;
+  } else noteHz = noteHz * .8 + hz * .2;
 }
 function toggle(i) {
   if (!mic) return;
@@ -755,6 +802,7 @@ async function startMic() {
     const unused = ac.createGain();
     return { an, gain: unused, synth: unused, acc: unused, wave: new Float32Array(an.fftSize), freq: new Uint8Array(an.frequencyBinCount), prev: new Uint8Array(an.frequencyBinCount) };
   });
+  pitchAn = ac.createAnalyser(); pitchAn.fftSize = 2048; micGain.connect(pitchAn); pitchAn.connect(sink); pitchWave = new Float32Array(2048); noteHz = 0; quiet = true;
   stereo = (stream.getAudioTracks()[0]?.getSettings().channelCount || 1) > 1;
   const split = ac.createChannelSplitter(2); input.connect(split);
   side = [0, 1].map(c => { const an = ac.createAnalyser(); an.fftSize = 1024; split.connect(an, c); an.connect(sink); return { an, wave: new Float32Array(an.fftSize) }; });
