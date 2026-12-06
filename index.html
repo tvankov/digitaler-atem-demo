@@ -564,11 +564,12 @@ function draw(dt, push) {
   if (ac) { const f = tracks[1].freq; for (let i = 50; i < 100; i++) hiss += f[i] / 50; }
   const inAtem = ac && (mic ? ($('auto').checked || chosen[0]) : Math.max(0, ac.currentTime - t0) % CYCLE < SEC - .15);
   const jump = hiss - hissBefore;
-  const click = push && inAtem && jump > 13 && !(mic && performance.now() - noteFired < 300);
+  const click = push && inAtem && jump > 13;
+  const tz = mic ? tzGate(click, hiss, jump) : click;
   hissBefore += (hiss - hissBefore) * Math.min(1, dt * 5);
-  if (click || test) {
+  if (tz || test) {
     const a = Math.random() * 6.283, d = .1 + .13 * Math.random();
-    if (mic && !test) tzSpot(jump); else { U.tzSize.value = 1; U.spark.value.set(Math.cos(a) * d, Math.sin(a) * d * .8); }
+    if (mic && !test) tzApply(); else { U.tzSize.value = 1; U.spark.value.set(Math.cos(a) * d, Math.sin(a) * d * .8); }
     U.pulse.value = test ? .9 : (.55 + .45 * push) * (mic ? Math.max(.7, open) : open);
     U.tzAge.value = 0; U.tzForce.value = U.pulse.value;
     document.body.dataset.klicks = 1 + Number(document.body.dataset.klicks || 0);
@@ -683,7 +684,7 @@ function bandLevels(dt) {
   const k = 1 - Math.pow(1 - .4, dt * 60), r = 1 - Math.pow(1 - .08, dt * 60);
   target.forEach((t, i) => { const v = t * sliders[i].value / 100; level[i] += (v - level[i]) * (v > level[i] ? k : r); });
 }
-let stereo = false, side = [], jumpPeak = 25, notePeak = .02, pitchAn = null, pitchWave = null, noteHz = 0, noteSince = 0, noteFired = 0, pitchSkip = 0, quiet = true, lastHz = 0;
+let stereo = false, side = [], jumpPeak = 25, notePeak = .02, pitchAn = null, pitchWave = null, noteHz = 0, noteSince = 0, noteFired = 0, pitchSkip = 0, quiet = true, lastHz = 0, misses = 0, lastPitchAt = -999;
 /* Ort und Groesse eines "tz": Hoehe nach Lage des Zischens, links/rechts nach Stereo-Lage, Durchmesser nach Staerke */
 function tzSpot(jump) {
   const f = tracks[1].freq; let sum = 0, mass = 0;
@@ -697,10 +698,25 @@ function tzSpot(jump) {
     if (r[0] + r[1] > 1e-5) x = (r[1] - r[0]) / (r[0] + r[1]) * .34;
   }
   jumpPeak = Math.max(25, jumpPeak * .97, jump);
-  U.tzSize.value = .5 + 1.9 * Math.pow(Math.max(0, Math.min(1, (jump - 13) / (jumpPeak - 13))), 1.2);
-  U.spark.value.set(x, y);
-  document.body.dataset.tz = [x, y, U.tzSize.value].map(v => v.toFixed(2)).join(' ');
+  return { x, y, size: .5 + 1.9 * Math.pow(Math.max(0, Math.min(1, (jump - 13) / (jumpPeak - 13))), 1.2) };
 }
+/* Ein "tz" gibt genau ein Loch: erst wieder bereit, wenn das Zischen abgeklungen ist; ein gespielter Ton hat Vorrang */
+let hissArmed = true, hissTop = 0, pending = null, holeAt = 0;
+function tzGate(found, hiss, jump) {
+  const now = performance.now();
+  if (!hissArmed) { hissTop = Math.max(hissTop, hiss); if (hiss < hissTop - 13 && now - holeAt > 450) hissArmed = true; }
+  if (hissArmed && found && now - holeAt > 450 && now - noteFired > 300) { pending = { at: now, spot: tzSpot(jump), tone: now - lastPitchAt < 120 }; hissArmed = false; hissTop = hiss; holeAt = now; }
+  if (!pending || now - pending.at < 90) return false;
+  if (noteFired > pending.at - 60 || (pending.tone && now - lastPitchAt > 60)) { pending = null; return false; }   // Anfang oder Ende eines gespielten Tons, kein "tz"
+  return true;
+}
+function tzApply() {
+  const { x, y, size } = pending.spot; pending = null;
+  U.tzSize.value = size; U.spark.value.set(x, y);
+  document.body.dataset.tz = [x, y, size].map(v => v.toFixed(2)).join(' ');
+  countHole();
+}
+function countHole() { document.body.dataset.loecher = 1 + Number(document.body.dataset.loecher || 0); }
 /* Gespielte Toene: jeder neue Ton setzt eine Blase, Hoehe nach Tonhoehe (tief unten, hoch oben), Groesse nach Lautstaerke */
 const NOTE_LOW = 220, NOTE_OCTAVES = 1.5;   // unten A3, oben D#5
 function findPitch() {
@@ -725,13 +741,14 @@ function noteHole(dt, now) {
   if (!pitchAn || (pitchSkip = (pitchSkip + 1) % 2)) return;
   const { rms, hz } = findPitch();
   notePeak = Math.max(.02, notePeak * .9993, rms);
-  if (!hz) { noteHz = 0; lastHz = 0; quiet = true; return; }
+  if (!hz) { lastHz = 0; if (++misses >= 6) { noteHz = 0; quiet = true; } return; }
+  misses = 0; lastPitchAt = performance.now();
   const steady = lastHz > 0 && Math.abs(Math.log2(hz / lastHz)) < .02;   // erst messen, wenn der Ton steht
   lastHz = hz;
   if (!steady) return;
   const change = noteHz > 0 && Math.abs(Math.log2(hz / noteHz)) > .06;
   if (quiet || change) {
-    if (now - noteFired > 140) {
+    if (performance.now() - noteFired > 140) {
       const y = Math.max(-1, Math.min(1, (Math.log2(hz / NOTE_LOW) / NOTE_OCTAVES - .5) * 2)) * .3;
       let x = (Math.random() - .5) * .16;
       if (stereo && side.length) {
@@ -741,7 +758,7 @@ function noteHole(dt, now) {
       const size = .5 + 1.9 * Math.pow(Math.min(1, rms / notePeak), 1.2);
       U.tzSize.value = size; U.spark.value.set(x, y);
       U.pulse.value = .85; U.tzAge.value = 0; U.tzForce.value = .85;
-      noteFired = now;
+      noteFired = performance.now(); holeAt = noteFired; countHole();
       document.body.dataset.ton = [hz, y, size].map(v => v.toFixed(2)).join(' ');
     }
     noteHz = hz; quiet = false;
