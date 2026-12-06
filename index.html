@@ -46,7 +46,7 @@
 </script>
 </head>
 <body>
-<header><b>Дигиталният дъх · работен тест</b><div>▶ Старт = примерна музика · 🎤 Микрофон = на живо (трите части заедно; ръчно: всяка част се включва и изключва с щракване или A, P, S)</div></header>
+<header><b>Look 11 · Mikrofon</b><div>Platzhalterklang aus dem Synthesizer · Tasten 1/2/3 wählen eine Spur, Pfeile ändern sie</div></header>
 
 <div id="panel"><details id="menu" open><summary>Menü</summary>
   <div id="parts" aria-label="Verlauf"><span>Atem</span><span>Puls</span><span>Spur</span></div>
@@ -606,7 +606,7 @@ function frame(now) {
   const dt = paused ? 0 : Math.min(raw, .05) * (calm.checked ? .35 : 1);
   analyse(now); hit *= Math.exp(-4 * dt);
   const elapsed = ac ? Math.max(0, ac.currentTime - t0) : 0;
-  if (mic && $('auto').checked && ac.state === 'running') listenForPart(raw, now);
+  if (mic && ac.state === 'running') { bandLevels(raw); if ($('auto').checked) listenForPart(raw, now); }
   const part = mic ? micPart : Math.floor((elapsed % CYCLE) / SEC);
   if (dt) {
     wt = wt.map((v, i) => v + ((mic ? ($('auto').checked ? blend[i] : chosenWeight(i)) : (i === part ? 1 : 0)) - v) * Math.min(1, dt * (part === 2 ? 1.65 : 1.1)));
@@ -661,6 +661,27 @@ function say(text) { $('saved').textContent = text; }
 /* Alle drei Bereiche wirken gleichzeitig, jeder so stark, wie das Spiel ihn gerade enthaelt:
    Luft und Lautstaerke = Atem, Anschlaege = Puls, gehaltene klare Toene = Spur */
 let chosen = [true, false, false], silence = 0, warned = false;
+let bands = [], floor = [0, 0, 0, 0], floorSum = [0, 0, 0, 0], calibrating = 0;
+const FLOOR_FRAMES = 70;
+const rmsOf = wave => { let sum = 0; for (const v of wave) sum += v * v; return Math.sqrt(sum / wave.length); };
+/* Farben: Luft = hohe Toene (Hauch, Zischen), Rhythmus = Tiefen (Bass, Schlag), Toene = Mitte; Luft hoert zusaetzlich etwas Gesamtlautstaerke */
+function bandLevels(dt) {
+  const raw = bands.map(b => { b.an.getFloatTimeDomainData(b.wave); return rmsOf(b.wave); });
+  raw.push(rmsOf(tracks[0].wave));
+  if (calibrating < FLOOR_FRAMES) {
+    raw.forEach((v, i) => floorSum[i] += v);
+    if (++calibrating === FLOOR_FRAMES) {
+      floor = floorSum.map(v => Math.min(.06, v / FLOOR_FRAMES * 1.4));
+      say('Teil wird erkannt. Von Hand: oben anklicken oder A, P, S.');
+    }
+    level.fill(0);
+    return;
+  }
+  const gain = i => Math.max(0, raw[i] - floor[i]) * 4.5, full = gain(3);
+  const target = [Math.min(1, gain(0) + .3 * full), Math.min(1, gain(1)), Math.min(1, gain(2))];
+  const k = 1 - Math.pow(1 - .4, dt * 60), r = 1 - Math.pow(1 - .08, dt * 60);
+  target.forEach((t, i) => { const v = t * sliders[i].value / 100; level[i] += (v - level[i]) * (v > level[i] ? k : r); });
+}
 function toggle(i) {
   if (!mic) return;
   if ($('auto').checked) { chosen = [0, 1, 2].map(k => k === i || (k === 0 && i !== 0)); $('auto').checked = false; return; }
@@ -671,7 +692,7 @@ function chosenWeight(i) { return chosen[i] ? Math.min(1, 1.5 / chosen.filter(Bo
 let strikes = [], clearness = 0, blend = [.6, 0, 0], loudness = 0, struck = 0;
 function listenForPart(dt, now) {
   // Hinweis, wenn vom Mikrofon gar nichts ankommt
-  silence = Math.max(level[0], level[2]) < .006 ? silence + dt : 0;
+  silence = Math.max(level[0], level[1], level[2]) < .006 ? silence + dt : 0;
   if (silence > 3 && !warned) { warned = true; say('Kein Ton vom Mikrofon: Gerät und Freigabe prüfen, Stärke erhöhen oder in Chrome öffnen.'); }
   if (silence === 0 && warned) { warned = false; say('Teil wird erkannt. Von Hand: oben anklicken oder A, P, S.'); }
   // Anschlaege auch ueber gehaltenen Toenen: ploetzlicher Lautstaerkesprung
@@ -685,7 +706,7 @@ function listenForPart(dt, now) {
   for (let i = 4; i < 130; i++) { mean += f[i] / 126; if (f[i] > peak) peak = f[i]; }
   clearness += (peak - mean - clearness) * Math.min(1, dt * 2.5);
   const clamp = v => Math.max(0, Math.min(1, v));
-  const loud = clamp((level[0] - .03) / .22);
+  const loud = clamp((Math.max(level[0], level[1], level[2]) - .03) / .22);
   const pulse = clamp((strikes.length - 1) / 6) * clamp(loud * 3);
   const trace = clamp((clearness - 58) / 20) * clamp(loud * 2);
   const breathing = .35 + .65 * loud * (1 - .35 * trace);
@@ -711,12 +732,21 @@ async function startMic() {
   input.connect(micGain);
   tracks = [0, 1, 2].map(i => {
     const an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .3;
-    if (i === 2) { const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = .5; micGain.connect(f); f.connect(an); }
-    else micGain.connect(an);
+    micGain.connect(an);
     an.connect(sink);
     const unused = ac.createGain();
     return { an, gain: unused, synth: unused, acc: unused, wave: new Float32Array(an.fftSize), freq: new Uint8Array(an.frequencyBinCount), prev: new Uint8Array(an.frequencyBinCount) };
   });
+  bands = [['highpass', 1800], ['lowpass', 450], ['mid']].map(([type, hz]) => {
+    const an = ac.createAnalyser(); an.fftSize = 1024;
+    let end = micGain;
+    const add = (kind, f) => { const node = ac.createBiquadFilter(); node.type = kind; node.frequency.value = f; node.Q.value = .7; end.connect(node); end = node; };
+    if (type === 'mid') { add('highpass', 350); add('highpass', 350); add('lowpass', 2200); add('lowpass', 2200); } else { add(type, hz); add(type, hz); }  // zwei Stufen: schaerfere Trennung
+    end.connect(an); an.connect(sink);
+    return { an, wave: new Float32Array(an.fftSize) };
+  });
+  floor = [0, 0, 0, 0]; calibrating = 0; floorSum = [0, 0, 0, 0];
+  say('Raumgeräusch wird gemessen: bitte eine Sekunde ruhig sein.');
   t0 = ac.currentTime; mic = true; level.fill(0);
   await ac.resume();
   $('play').textContent = '❚❚ Pause'; $('mic').textContent = '🎤 Mikrofon läuft'; $('rec').disabled = false;
