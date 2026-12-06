@@ -314,14 +314,14 @@ const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled =
 const quadScene = new THREE.Scene(); quadScene.add(quad);
 const S = innerWidth < 500 ? 160 : 320;
 
-const U = { dof: { value: 0 }, tzAge: { value: 9 }, tzForce: { value: 0 }, stream: { value: 0 }, halo: { value: 3.74 }, grow: { value: 0 }, growRate: { value: 0 }, fill: { value: 0 }, rot: { value: new THREE.Matrix3() }, delta: { value: new THREE.Matrix3() }, depth: { value: 1 }, dolly: { value: 0 }, dollyOld: { value: 0 }, layer: { value: 0 }, backTex: { value: null }, pulse: { value: 0 }, soft: { value: .55 }, face: { value: 0 }, smiley: { value: 1 }, spark: { value: new THREE.Vector2() }, burst: { value: 0 }, flash: { value: 0 }, C: { value: new THREE.Vector2(.5, .68) }, zoom: { value: 1 }, time: { value: 0 }, dt: { value: 0 }, aspect: { value: 1 }, ring: { value: 9 }, power: { value: 0 }, bright: { value: .3 },
+const U = { tzSize: { value: 1 }, dof: { value: 0 }, tzAge: { value: 9 }, tzForce: { value: 0 }, stream: { value: 0 }, halo: { value: 3.74 }, grow: { value: 0 }, growRate: { value: 0 }, fill: { value: 0 }, rot: { value: new THREE.Matrix3() }, delta: { value: new THREE.Matrix3() }, depth: { value: 1 }, dolly: { value: 0 }, dollyOld: { value: 0 }, layer: { value: 0 }, backTex: { value: null }, pulse: { value: 0 }, soft: { value: .55 }, face: { value: 0 }, smiley: { value: 1 }, spark: { value: new THREE.Vector2() }, burst: { value: 0 }, flash: { value: 0 }, C: { value: new THREE.Vector2(.5, .68) }, zoom: { value: 1 }, time: { value: 0 }, dt: { value: 0 }, aspect: { value: 1 }, ring: { value: 9 }, power: { value: 0 }, bright: { value: .3 },
   swirl: { value: 1 }, wt: { value: new THREE.Vector3(1, 0, 0) }, lvl: { value: new THREE.Vector3() }, vol: { value: new THREE.Vector3(.8, .8, .8) },
   colorful: { value: .45 }, dissolve: { value: .68 }, grain: { value: .35 }, fresh: { value: 1 }, seed: { value: 0 },
   posTex: { value: null }, smokeTex: { value: null }, texel: { value: new THREE.Vector2() }, deposit: { value: 1 }, ratio: { value: ratio } };
 
 /* Rauch und Partikel benutzen exakt dieselbe Strömung */
 const FLOW = `
-uniform float time, dt, aspect, ring, power, bright, swirl, colorful, zoom; uniform vec3 wt, lvl, vol; uniform vec2 C, spark; uniform float flash, smiley, pulse, depth, dolly, dollyOld, grow, growRate; uniform mat3 rot;
+uniform float time, dt, aspect, ring, power, bright, swirl, colorful, zoom; uniform vec3 wt, lvl, vol; uniform vec2 C, spark; uniform float tzSize; uniform float flash, smiley, pulse, depth, dolly, dollyOld, grow, growRate; uniform mat3 rot;
 const float D = 1.5;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*f*(f*(f*6.-15.)+10.);
@@ -344,7 +344,7 @@ vec2 source(float g){
   float a = time*(.24 + .6*wt.z) + g*2.094;
   return wt.x*vec2((g-1.)*.075 + .02*sin(time*.7+g), -.2) + wt.y*.085*vec2(cos(a), sin(a)) + wt.z*vec2(.165*cos(a), .21*sin(a*1.3));
 }
-vec2 poke(vec2 screen){ vec2 k = screen - spark; return k / (length(k) + 1e-4) * pulse * .6 * exp(-dot(k, k) * 120.); }
+vec2 poke(vec2 screen){ vec2 k = screen - spark; return k / (length(k) + 1e-4) * pulse * .6 * exp(-dot(k, k) * 120. / (tzSize * tzSize)); }
 float strengthOf(float w){ return floor(w) * .01; }
 float ageOf(float w){ return fract(w) * 10.; }
 float pack(float strength, float age){ return floor(strength*100. + .5) + clamp(age, 0., 9.99) * .1; }
@@ -413,7 +413,7 @@ void main(){
   vec3 v = rot * s.xyz;
   float room = D - clamp(v.z, -.8, .8) - dolly, persp = D / max(.2, room);
   vec2 screen = v.xy * persp * (1. + grow);
-  { vec2 k = screen - spark; strength *= 1. - .85 * min(1., pulse * 1.3) * exp(-dot(k, k) * 300.); }
+  { vec2 k = screen - spark; strength *= 1. - .85 * min(1., pulse * 1.3) * exp(-dot(k, k) * 300. / (tzSize * tzSize)); }
   float near = smoothstep(-.3, .3, v.z), front = smoothstep(-.09, .09, v.z);
   float rare = pow(h(id*.537), 7.);
   gl_Position = vec4((screen * zoom / vec2(aspect, 1.) + C) * 2. - 1., 0., 1.);
@@ -437,7 +437,7 @@ geo.setAttribute('position', new THREE.BufferAttribute(refs, 3));
 const dots = new THREE.Points(geo, dotMat); dots.frustumCulled = false;
 const dotScene = new THREE.Scene(); dotScene.add(dots);
 
-const display = material(`varying vec2 vUv; uniform sampler2D smokeTex, backTex; uniform vec2 texel, C, spark; uniform float time, flash, zoom, aspect, smiley, pulse, fill, grow, dolly, halo, stream, tzAge, tzForce;
+const display = material(`varying vec2 vUv; uniform sampler2D smokeTex, backTex; uniform vec2 texel, C, spark; uniform float tzSize; uniform float time, flash, zoom, aspect, smiley, pulse, fill, grow, dolly, halo, stream, tzAge, tzForce;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 smoke(vec2 uv){
   vec3 front = texture2D(smokeTex, uv).rgb, back = texture2D(backTex, uv).rgb;
@@ -457,12 +457,12 @@ void main(){
   vec3 col = 1. - exp(-(c * light + glow * .55) * 1.55);
   float cover = dot(col, vec3(.333));
   float q = length((vUv - C) * vec2(aspect, 1.) / zoom - spark);
-  col *= 1. - .93 * min(1., pulse * 1.35) * exp(-q*q*300.);
+  col *= 1. - .93 * min(1., pulse * 1.35) * exp(-q*q*300. / (tzSize * tzSize));
   col += vec3(.8, .74, .96) * pulse * .2 * exp(-pow((q - .075 * (1.4 - pulse)) * 55., 2.));
   {
     vec2 b = (vUv - C) * vec2(aspect, 1.) / zoom - vec2(0., -.05);
     vec2 k = (vUv - C) * vec2(aspect, 1.) / zoom - spark;
-    float kd = length(k) + 1e-4, edge = .05 + .4 * tzAge;
+    float kd = length(k) + 1e-4, edge = (.05 + .4 * tzAge) * (.6 + .4 * tzSize);
     float wave = exp(-pow((kd - edge) / (.04 + .05 * tzAge), 2.)) * tzForce * exp(-1.4 * tzAge);
     b -= k / kd * wave * .085;
     float figure = .23 * 1.5 / (1.5 - dolly);
@@ -563,11 +563,12 @@ function draw(dt, push) {
   let hiss = 0;
   if (ac) { const f = tracks[1].freq; for (let i = 50; i < 100; i++) hiss += f[i] / 50; }
   const inAtem = ac && (mic ? ($('auto').checked || chosen[0]) : Math.max(0, ac.currentTime - t0) % CYCLE < SEC - .15);
-  const click = push && inAtem && hiss - hissBefore > 13;
+  const jump = hiss - hissBefore;
+  const click = push && inAtem && jump > 13;
   hissBefore += (hiss - hissBefore) * Math.min(1, dt * 5);
   if (click || test) {
     const a = Math.random() * 6.283, d = .1 + .13 * Math.random();
-    U.spark.value.set(Math.cos(a) * d, Math.sin(a) * d * .8);
+    if (mic && !test) tzSpot(jump); else { U.tzSize.value = 1; U.spark.value.set(Math.cos(a) * d, Math.sin(a) * d * .8); }
     U.pulse.value = test ? .9 : (.55 + .45 * push) * (mic ? Math.max(.7, open) : open);
     U.tzAge.value = 0; U.tzForce.value = U.pulse.value;
     document.body.dataset.klicks = 1 + Number(document.body.dataset.klicks || 0);
@@ -682,6 +683,23 @@ function bandLevels(dt) {
   const k = 1 - Math.pow(1 - .4, dt * 60), r = 1 - Math.pow(1 - .08, dt * 60);
   target.forEach((t, i) => { const v = t * sliders[i].value / 100; level[i] += (v - level[i]) * (v > level[i] ? k : r); });
 }
+let stereo = false, side = [];
+/* Ort und Groesse eines "tz": Hoehe nach Lage des Zischens, links/rechts nach Stereo-Lage, Durchmesser nach Staerke */
+function tzSpot(jump) {
+  const f = tracks[1].freq; let sum = 0, mass = 0;
+  let top = 0; for (let i = 50; i < 100; i++) top = Math.max(top, f[i]);
+  for (let i = 50; i < 100; i++) { const v = Math.max(0, f[i] - top * .7); sum += v * i; mass += v; }
+  const centre = mass > 0 ? sum / mass : 75;
+  const y = Math.max(-1, Math.min(1, (centre - 75) / 14)) * .24;
+  let x = (Math.random() - .5) * .24;
+  if (stereo && side.length) {
+    const r = side.map(s => { s.an.getFloatTimeDomainData(s.wave); return rmsOf(s.wave); });
+    if (r[0] + r[1] > 1e-5) x = (r[1] - r[0]) / (r[0] + r[1]) * .34;
+  }
+  U.tzSize.value = Math.max(.6, Math.min(2.2, .6 + (jump - 13) / 70));
+  U.spark.value.set(x, y);
+  document.body.dataset.tz = [x, y, U.tzSize.value].map(v => v.toFixed(2)).join(' ');
+}
 function toggle(i) {
   if (!mic) return;
   if ($('auto').checked) { chosen = [0, 1, 2].map(k => k === i || (k === 0 && i !== 0)); $('auto').checked = false; return; }
@@ -722,7 +740,7 @@ function stopMic() {
 async function startMic() {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 2 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (e) { say('Mikrofon nicht freigegeben oder nicht gefunden.'); return; }
   clearInterval(timer); if (ac) await ac.close();
   ac = new AudioContext(); micStream = stream;
@@ -737,6 +755,9 @@ async function startMic() {
     const unused = ac.createGain();
     return { an, gain: unused, synth: unused, acc: unused, wave: new Float32Array(an.fftSize), freq: new Uint8Array(an.frequencyBinCount), prev: new Uint8Array(an.frequencyBinCount) };
   });
+  stereo = (stream.getAudioTracks()[0]?.getSettings().channelCount || 1) > 1;
+  const split = ac.createChannelSplitter(2); input.connect(split);
+  side = [0, 1].map(c => { const an = ac.createAnalyser(); an.fftSize = 1024; split.connect(an, c); an.connect(sink); return { an, wave: new Float32Array(an.fftSize) }; });
   bands = [['highpass', 1800], ['lowpass', 450], ['mid']].map(([type, hz]) => {
     const an = ac.createAnalyser(); an.fftSize = 1024;
     let end = micGain;
