@@ -61,6 +61,7 @@
     <button id="mic" type="button">🎤 Mikrofon</button>
     <button id="rec" type="button" disabled>● Aufnehmen</button>
     <span id="saved"></span>
+    <span id="chan" style="display:block;opacity:.7"></span>
   </div>
   <label style="display:block;margin:4px 0"><input id="auto" type="checkbox" checked> Alle drei Bereiche gemeinsam (automatisch)</label>
   <label class="track"><span>Mikro-Stärke</span><input id="ms" type="range" min="5" max="120" value="35"><output id="om">35</output></label>
@@ -799,7 +800,7 @@ function listenForPart(dt, now) {
 }
 function stopMic() {
   micStream?.getTracks().forEach(t => t.stop());
-  micStream = null; mic = false; $('mic').textContent = '🎤 Mikrofon';
+  micStream = null; mic = false; $('mic').textContent = '🎤 Mikrofon'; $('chan').textContent = '';
 }
 async function startMic() {
   let stream;
@@ -821,6 +822,7 @@ async function startMic() {
   });
   pitchAn = ac.createAnalyser(); pitchAn.fftSize = 2048; micGain.connect(pitchAn); pitchAn.connect(sink); pitchWave = new Float32Array(2048); noteHz = 0; quiet = true;
   stereo = (stream.getAudioTracks()[0]?.getSettings().channelCount || 1) > 1;
+  $('chan').textContent = stereo ? 'Mikrofon: Stereo, Blasen wandern nach links und rechts' : 'Mikrofon: Mono, Blasen bleiben nahe der Mitte';
   const split = ac.createChannelSplitter(2); input.connect(split);
   side = [0, 1].map(c => { const an = ac.createAnalyser(); an.fftSize = 1024; split.connect(an, c); an.connect(sink); return { an, wave: new Float32Array(an.fftSize) }; });
   bands = [['highpass', 1800], ['lowpass', 450], ['mid']].map(([type, hz]) => {

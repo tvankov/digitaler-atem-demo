@@ -1,7 +1,12 @@
 // Bulgarische Beschriftung fuer den Test mit Angel: ersetzt nur sichtbare Texte, das Programm bleibt unveraendert.
 const words = [
+  ['Look 11 · Mikrofon', 'Дигиталният дъх · Микрофон'],
+  ['Platzhalterklang aus dem Synthesizer · Tasten 1/2/3 wählen eine Spur, Pfeile ändern sie', 'Временен звук от синтезатор · клавиши 1/2/3 избират писта, стрелките я променят'],
+  ['Mikrofon: Stereo, Blasen wandern nach links und rechts', 'Микрофон: стерео, мехурчетата се движат наляво и надясно'],
+  ['Mikrofon: Mono, Blasen bleiben nahe der Mitte', 'Микрофон: моно, мехурчетата остават близо до средата'],
   ['Alle drei Bereiche gemeinsam (automatisch)', 'Трите части заедно (автоматично)'], ['Teil wird erkannt. Von Hand: oben anklicken oder A, P, S.', 'Трите части реагират на свиренето. Ръчно: щракнете горе или A, P, S.'],
   ['Kein Ton vom Mikrofon: Gerät und Freigabe prüfen, Stärke erhöhen oder in Chrome öffnen.', 'Не се чува звук от микрофона: проверете устройството и разрешението, увеличете чувствителността или отворете в Chrome.'],
+  ['Raumgeräusch wird gemessen: bitte eine Sekunde ruhig sein.', 'Измерва се шумът в стаята: моля, един момент тишина.'],
   ['Mikrofon nicht freigegeben oder nicht gefunden.', 'Микрофонът не е разрешен или не е намерен.'],
   ['Teil wählen: oben anklicken oder Tasten A, P, S.', 'Изберете част: щракнете горе или клавиши A, P, S.'],
   ['Aufnahme läuft…', 'Записва се…'], ['⬇ Aufnahme speichern', '⬇ Запази записа'], ['■ Aufnahme beenden', '■ Спри записа'], ['● Aufnehmen', '● Запис'],
