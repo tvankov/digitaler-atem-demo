@@ -609,7 +609,7 @@ function frame(now) {
   const dt = paused ? 0 : Math.min(raw, .05) * (calm.checked ? .35 : 1);
   analyse(now); hit *= Math.exp(-4 * dt);
   const elapsed = ac ? Math.max(0, ac.currentTime - t0) : 0;
-  if (mic && ac.state === 'running') { bandLevels(raw); if (calibrating >= FLOOR_FRAMES) noteHole(raw, now); if ($('auto').checked) listenForPart(raw, now); }
+  if (mic && ac.state === 'running') { bandLevels(raw); if (calibrating >= FLOOR_SECONDS) noteHole(raw, now); if ($('auto').checked) listenForPart(raw, now); }
   const part = mic ? micPart : Math.floor((elapsed % CYCLE) / SEC);
   if (dt) {
     wt = wt.map((v, i) => v + ((mic ? ($('auto').checked ? blend[i] : chosenWeight(i)) : (i === part ? 1 : 0)) - v) * Math.min(1, dt * (part === 2 ? 1.65 : 1.1)));
@@ -665,16 +665,18 @@ function say(text) { $('saved').textContent = text; }
    Luft und Lautstaerke = Atem, Anschlaege = Puls, gehaltene klare Toene = Spur */
 let chosen = [true, false, false], silence = 0, warned = false;
 let bands = [], floor = [0, 0, 0, 0], floorSum = [0, 0, 0, 0], calibrating = 0;
-const FLOOR_FRAMES = 70;
+const FLOOR_SECONDS = 1.2;   // nach Zeit, nicht nach Bildern: langsame Geraete warten sonst viel laenger
+let floorCount = 0;
 const rmsOf = wave => { let sum = 0; for (const v of wave) sum += v * v; return Math.sqrt(sum / wave.length); };
 /* Farben: Luft = hohe Toene (Hauch, Zischen), Rhythmus = Tiefen (Bass, Schlag), Toene = Mitte; Luft hoert zusaetzlich etwas Gesamtlautstaerke */
 function bandLevels(dt) {
   const raw = bands.map(b => { b.an.getFloatTimeDomainData(b.wave); return rmsOf(b.wave); });
   raw.push(rmsOf(tracks[0].wave));
-  if (calibrating < FLOOR_FRAMES) {
+  if (calibrating < FLOOR_SECONDS) {
+    floorCount++; calibrating += dt;
     raw.forEach((v, i) => floorSum[i] += v);
-    if (++calibrating === FLOOR_FRAMES) {
-      floor = floorSum.map(v => Math.min(.06, v / FLOOR_FRAMES * 1.4));
+    if (calibrating >= FLOOR_SECONDS) {
+      floor = floorSum.map(v => Math.min(.06, v / floorCount * 1.4));
       say('Teil wird erkannt. Von Hand: oben anklicken oder A, P, S.');
     }
     level.fill(0);
@@ -833,7 +835,7 @@ async function startMic() {
     end.connect(an); an.connect(sink);
     return { an, wave: new Float32Array(an.fftSize) };
   });
-  floor = [0, 0, 0, 0]; calibrating = 0; floorSum = [0, 0, 0, 0];
+  floor = [0, 0, 0, 0]; calibrating = 0; floorCount = 0; floorSum = [0, 0, 0, 0];
   say('Raumgeräusch wird gemessen: bitte eine Sekunde ruhig sein.');
   t0 = ac.currentTime; mic = true; level.fill(0);
   await ac.resume();
