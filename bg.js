@@ -1,5 +1,6 @@
 // Bulgarische Beschriftung fuer den Test mit Angel: ersetzt nur sichtbare Texte, das Programm bleibt unveraendert.
 const words = [
+  ['Aufnehmen geht in diesem Browser nicht.', 'Записът не се поддържа в този браузър.'],
   ['Look 11 · Mikrofon', 'Дигиталният дъх · Микрофон'],
   ['Platzhalterklang aus dem Synthesizer · Tasten 1/2/3 wählen eine Spur, Pfeile ändern sie', 'Временен звук от синтезатор · клавиши 1/2/3 избират писта, стрелките я променят'],
   ['Mikrofon: Stereo, Blasen wandern nach links und rechts', 'Микрофон: стерео, мехурчетата се движат наляво и надясно'],

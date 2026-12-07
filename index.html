@@ -288,7 +288,7 @@ function analyse(now) {
     tr.an.getFloatTimeDomainData(tr.wave); tr.an.getByteFrequencyData(tr.freq);
     let sum = 0; for (const v of tr.wave) sum += v * v;
     const rms = Math.min(1, Math.sqrt(sum / tr.wave.length) * 4.5) * (sliders[i].value / 100);
-    level[i] += (rms - level[i]) * (rms > level[i] ? .4 : .08);
+    if (!mic) level[i] += (rms - level[i]) * (rms > level[i] ? .4 : .08);
     let rise = 0;
     for (let b = 0; b < tr.freq.length; b++) {
       const w = tr.freq[b] * sliders[i].value / 100;
@@ -562,16 +562,16 @@ function draw(dt, push) {
   const open = Math.min(1, wt[0] + .4 * wt[2]);
   const test = queue.length ? queue.shift() : 0;
   let hiss = 0;
-  if (ac) { const f = tracks[1].freq; for (let i = 50; i < 100; i++) hiss += f[i] / 50; }
+  if (ac) { const f = tracks[1].freq; const b = mic ? hissBin() : 50; for (let i = b; i < 2 * b; i++) hiss += f[i] / b; }
   const inAtem = ac && (mic ? ($('auto').checked || chosen[0]) : Math.max(0, ac.currentTime - t0) % CYCLE < SEC - .15);
   const jump = hiss - hissBefore;
   const click = push && inAtem && jump > 13;
-  const tz = mic ? tzGate(click, hiss, jump) : click;
+  const tz = mic ? tzGate(click, hiss) : click;
   hissBefore += (hiss - hissBefore) * Math.min(1, dt * 5);
   if (tz || test) {
     const a = Math.random() * 6.283, d = .1 + .13 * Math.random();
     if (mic && !test) tzApply(); else { U.tzSize.value = 1; U.spark.value.set(Math.cos(a) * d, Math.sin(a) * d * .8); }
-    U.pulse.value = test ? .9 : (.55 + .45 * push) * (mic ? Math.max(.7, open) : open);
+    U.pulse.value = test ? .9 : mic ? (.55 + .45 * tzPush) * Math.max(.7, open) : (.55 + .45 * push) * open;
     U.tzAge.value = 0; U.tzForce.value = U.pulse.value;
     document.body.dataset.klicks = 1 + Number(document.body.dataset.klicks || 0);
   }
@@ -687,34 +687,43 @@ function bandLevels(dt) {
   const k = 1 - Math.pow(1 - .4, dt * 60), r = 1 - Math.pow(1 - .08, dt * 60);
   target.forEach((t, i) => { const v = t * sliders[i].value / 100; level[i] += (v - level[i]) * (v > level[i] ? k : r); });
 }
-let stereo = false, side = [], jumpPeak = 25, notePeak = .02, pitchAn = null, pitchWave = null, noteHz = 0, noteSince = 0, noteFired = 0, pitchSkip = 0, quiet = true, lastHz = 0, misses = 0, lastPitchAt = -999;
-/* Ort und Groesse eines "tz": Hoehe nach Lage des Zischens, links/rechts nach Stereo-Lage, Durchmesser nach Staerke */
-function tzSpot(jump) {
-  const f = tracks[1].freq; let sum = 0, mass = 0;
-  let top = 0; for (let i = 50; i < 100; i++) top = Math.max(top, f[i]);
-  for (let i = 50; i < 100; i++) { const v = Math.max(0, f[i] - top * .7); sum += v * i; mass += v; }
-  const centre = mass > 0 ? sum / mass : 75;
-  const y = Math.max(-1, Math.min(1, (centre - 75) / 14)) * .24;
+let stereo = false, side = [], tzPeak = .08, tzPeakAt = 0, tzPush = 0, notePeak = .02, pitchAn = null, pitchWave = null, noteHz = 0, noteFired = 0, pitchAt = 0, quiet = true, lastHz = 0, misses = 0, lastPitchAt = -999;
+const hissBin = () => Math.round(2344 * 1024 / ac.sampleRate);   // Bins von etwa 2,3 bis 4,7 kHz
+const hissLevel = () => { const b = bands[0]; b.an.getFloatTimeDomainData(b.wave); return rmsOf(b.wave); };
+/* Ort eines "tz": Hoehe nach Lage des Zischens, links/rechts nach Stereo-Lage */
+function tzSpot() {
+  const b = hissBin(), db = new Float32Array(tracks[1].an.frequencyBinCount);
+  tracks[1].an.getFloatFrequencyData(db);
+  let top = 0; for (let i = b; i < 2 * b; i++) top = Math.max(top, Math.pow(10, db[i] / 20));
+  let sum = 0, mass = 0;
+  for (let i = b; i < 2 * b; i++) { const v = Math.max(0, Math.pow(10, db[i] / 20) - top * .3); sum += v * i / b; mass += v; }
+  const centre = mass > 0 ? sum / mass : 1.5;   // 1 = unteres, 2 = oberes Ende
+  const y = Math.max(-1, Math.min(1, (centre - 1.5) / .28)) * .24;
   let x = (Math.random() - .5) * .24;
   if (stereo && side.length) {
     const r = side.map(s => { s.an.getFloatTimeDomainData(s.wave); return rmsOf(s.wave); });
     if (r[0] + r[1] > 1e-5) x = (r[1] - r[0]) / (r[0] + r[1]) * .34;
   }
-  jumpPeak = Math.max(25, jumpPeak * .97, jump);
-  return { x, y, size: .5 + 1.9 * Math.pow(Math.max(0, Math.min(1, (jump - 13) / (jumpPeak - 13))), 1.2) };
+  return { x, y };
 }
 /* Ein "tz" gibt genau ein Loch: erst wieder bereit, wenn das Zischen abgeklungen ist; ein gespielter Ton hat Vorrang */
 let hissArmed = true, hissTop = 0, pending = null, holeAt = 0;
-function tzGate(found, hiss, jump) {
+function tzGate(found, hiss) {
   const now = performance.now();
-  if (!hissArmed) { hissTop = Math.max(hissTop, hiss); if (hiss < hissTop - 13 && now - holeAt > 450) hissArmed = true; }
-  if (hissArmed && found && now - holeAt > 450 && now - noteFired > 300) { pending = { at: now, spot: tzSpot(jump), tone: now - lastPitchAt < 120 }; hissArmed = false; hissTop = hiss; holeAt = now; }
-  if (!pending || now - pending.at < 90) return false;
-  if (noteFired > pending.at - 60 || (pending.tone && now - lastPitchAt > 60)) { pending = null; return false; }   // Anfang oder Ende eines gespielten Tons, kein "tz"
+  if (!hissArmed) { hissTop = Math.max(hissTop, hiss); if (now - holeAt > 450 && (hiss < hissTop - 13 || now - holeAt > 1200)) hissArmed = true; }
+  if (hissArmed && found && now - holeAt > 450 && now - noteFired > 300) { pending = { at: now, spot: tzSpot(), loud: hissLevel(), tone: now - lastPitchAt < 150 }; hissArmed = false; hissTop = hiss; holeAt = now; }
+  if (!pending) return false;
+  pending.loud = Math.max(pending.loud, hissLevel());
+  if (now - pending.at < 90) return false;
+  if (noteFired > pending.at - 60 || (pending.tone && misses > 0)) { pending = null; return false; }   // Anfang oder Ende eines gespielten Tons, kein "tz"
   return true;
 }
 function tzApply() {
-  const { x, y, size } = pending.spot; pending = null;
+  const { x, y } = pending.spot, now = performance.now();
+  tzPeak = Math.max(.08, tzPeak * Math.exp(-(now - tzPeakAt) / 30000), pending.loud); tzPeakAt = now;
+  tzPush = Math.min(1, pending.loud / tzPeak);
+  const size = .5 + 1.9 * tzPush;
+  pending = null;
   U.tzSize.value = size; U.spark.value.set(x, y);
   document.body.dataset.tz = [x, y, size].map(v => v.toFixed(2)).join(' ');
   countHole();
@@ -724,34 +733,39 @@ function countHole() { document.body.dataset.loecher = 1 + Number(document.body.
 const NOTE_LOW = 220, NOTE_OCTAVES = 1.5;   // unten A3, oben D#5
 function findPitch() {
   pitchAn.getFloatTimeDomainData(pitchWave);
-  const sr = ac.sampleRate, N = 1024, lo = Math.floor(sr / 1200), hi = Math.floor(sr / 90);
-  let e0 = 0; for (let i = 0; i < N; i++) e0 += pitchWave[i] * pitchWave[i];
+  const sr = ac.sampleRate, N = 1024, lo = Math.floor(sr / 1200), hi = Math.floor(sr / 90), first = Math.floor(sr / 6000);
+  const w = pitchWave.subarray(pitchWave.length - N - hi - 1);   // die neuesten Werte
+  let e0 = 0; for (let i = 0; i < N; i++) e0 += w[i] * w[i];
   const rms = Math.sqrt(e0 / N);
-  if (rms < .004) return { rms, hz: 0 };
-  let best = 0, bestLag = 0; const r = new Float32Array(hi + 2);
-  for (let lag = lo; lag <= hi; lag++) {
+  if (rms < Math.max(.004, floor[3] * 1.3)) return { rms, hz: 0 };   // Brummen und Raumrauschen zaehlen nicht
+  const r = new Float32Array(hi + 2);
+  for (let lag = first; lag <= hi; lag++) {
     let sum = 0, e1 = 0;
-    for (let i = 0; i < N; i++) { sum += pitchWave[i] * pitchWave[i + lag]; e1 += pitchWave[i + lag] * pitchWave[i + lag]; }
+    for (let i = 0; i < N; i++) { sum += w[i] * w[i + lag]; e1 += w[i + lag] * w[i + lag]; }
     r[lag] = sum / Math.sqrt(e0 * e1 + 1e-12);
   }
-  // erstes deutliches Maximum (kleinster Abstand), nicht Obertoene des doppelten Abstands
-  for (let lag = lo + 1; lag < hi; lag++) if (r[lag] > .6 && r[lag] >= r[lag - 1] && r[lag] >= r[lag + 1]) { best = r[lag]; bestLag = lag; break; }
-  if (!bestLag) return { rms, hz: 0 };
-  const a = r[bestLag - 1], b = r[bestLag], c = r[bestLag + 1], shift = (a - c) / (2 * (a - 2 * b + c) || 1);
-  return { rms, hz: sr / (bestLag + shift) };
+  // staerkstes Maximum suchen, dann den kleinsten Abstand, der fast so stark ist: kein Oktavsprung durch Obertoene
+  const peaks = [];
+  for (let lag = first + 1; lag < hi; lag++) if (r[lag] > .6 && r[lag] >= r[lag - 1] && r[lag] >= r[lag + 1]) peaks.push(lag);
+  if (!peaks.length) return { rms, hz: 0 };
+  const strongest = Math.max(...peaks.map(l => r[l])), best = peaks.find(l => r[l] > strongest * .9);
+  if (best < lo) return { rms, hz: 0 };   // hoeher als 1200 Hz: Zischen, kein gespielter Ton
+  const a = r[best - 1], b = r[best], c = r[best + 1], shift = (a - c) / (2 * (a - 2 * b + c) || 1);
+  return { rms, hz: sr / (best + shift) };
 }
 function noteHole(dt, now) {
-  if (!pitchAn || (pitchSkip = (pitchSkip + 1) % 2)) return;
+  if (!pitchAn || now - pitchAt < 30) return;
+  const since = Math.min(500, now - pitchAt); pitchAt = now;
   const { rms, hz } = findPitch();
-  notePeak = Math.max(.02, notePeak * .9993, rms);
-  if (!hz) { lastHz = 0; if (++misses >= 6) { noteHz = 0; quiet = true; } return; }
+  notePeak = Math.max(.02, notePeak * Math.exp(-since / 45000), hz ? rms : 0);
+  if (!hz) { lastHz = 0; if (++misses >= 2 && performance.now() - lastPitchAt > 150) { noteHz = 0; quiet = true; } return; }
   misses = 0; lastPitchAt = performance.now();
   const steady = lastHz > 0 && Math.abs(Math.log2(hz / lastHz)) < .02;   // erst messen, wenn der Ton steht
   lastHz = hz;
   if (!steady) return;
   const change = noteHz > 0 && Math.abs(Math.log2(hz / noteHz)) > .06;
   if (quiet || change) {
-    if (performance.now() - noteFired > 140) {
+    if (!calm.checked && performance.now() - noteFired > 140) {
       const y = Math.max(-1, Math.min(1, (Math.log2(hz / NOTE_LOW) / NOTE_OCTAVES - .5) * 2)) * .3;
       let x = (Math.random() - .5) * .16;
       if (stereo && side.length) {
@@ -804,11 +818,14 @@ function stopMic() {
   micStream?.getTracks().forEach(t => t.stop());
   micStream = null; mic = false; $('mic').textContent = '🎤 Mikrofon'; $('chan').textContent = '';
 }
+let starting = false, session = 0;
 async function startMic() {
   let stream;
+  const mine = session;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 2 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (e) { say('Mikrofon nicht freigegeben oder nicht gefunden.'); return; }
+  if (mine !== session) { stream.getTracks().forEach(t => t.stop()); return; }
   clearInterval(timer); if (ac) await ac.close();
   ac = new AudioContext(); micStream = stream;
   const input = ac.createMediaStreamSource(stream);
@@ -822,7 +839,7 @@ async function startMic() {
     const unused = ac.createGain();
     return { an, gain: unused, synth: unused, acc: unused, wave: new Float32Array(an.fftSize), freq: new Uint8Array(an.frequencyBinCount), prev: new Uint8Array(an.frequencyBinCount) };
   });
-  pitchAn = ac.createAnalyser(); pitchAn.fftSize = 2048; micGain.connect(pitchAn); pitchAn.connect(sink); pitchWave = new Float32Array(2048); noteHz = 0; quiet = true;
+  pitchAn = ac.createAnalyser(); pitchAn.fftSize = 4096; micGain.connect(pitchAn); pitchAn.connect(sink); pitchWave = new Float32Array(4096); noteHz = 0; quiet = true;
   stereo = (stream.getAudioTracks()[0]?.getSettings().channelCount || 1) > 1;
   $('chan').textContent = stereo ? 'Mikrofon: Stereo, Blasen wandern nach links und rechts' : 'Mikrofon: Mono, Blasen bleiben nahe der Mitte';
   const split = ac.createChannelSplitter(2); input.connect(split);
@@ -840,33 +857,41 @@ async function startMic() {
   t0 = ac.currentTime; mic = true; level.fill(0);
   await ac.resume();
   $('play').textContent = '❚❚ Pause'; $('mic').textContent = '🎤 Mikrofon läuft'; $('rec').disabled = false;
-  say('Teil wird erkannt. Von Hand: oben anklicken oder A, P, S.');
 }
-$('mic').addEventListener('click', () => { if (!mic) startMic(); });
-$('ms').addEventListener('input', () => { $('om').textContent = $('ms').value; if (mic) micGain.gain.value = $('ms').value / 10; });
-$('reset').addEventListener('click', () => { if (recorder?.state === 'recording') recorder.stop(); stopMic(); $('rec').disabled = true; say(''); });
+$('mic').addEventListener('click', async () => { if (mic || starting) return; starting = true; try { await startMic(); } finally { starting = false; } });
+$('ms').addEventListener('input', () => {
+  $('om').textContent = $('ms').value;
+  if (!mic) return;
+  const next = $('ms').value / 10, f = next / micGain.gain.value;
+  micGain.gain.value = next;
+  floor = floor.map(v => v * f); floorSum = floorSum.map(v => v * f); notePeak *= f; tzPeak *= f;
+});
+$('reset').addEventListener('click', () => { session++; if (recorder?.state === 'recording') recorder.stop(); stopMic(); $('rec').disabled = true; say(''); });
 $('play').addEventListener('click', () => setTimeout(() => { if (ac) $('rec').disabled = false; }, 300));
 [...$('parts').children].forEach((el, i) => {
   el.tabIndex = 0; el.role = 'button'; el.style.cursor = 'pointer';
   el.addEventListener('click', () => toggle(i));
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(i); } });
 });
-addEventListener('keydown', e => { const i = ['a', 'p', 's'].indexOf(e.key.toLowerCase()); if (i >= 0 && mic) toggle(i); });
+addEventListener('keydown', e => { const i = ['KeyA', 'KeyP', 'KeyS'].indexOf(e.code); if (i >= 0 && mic && !e.ctrlKey && !e.metaKey && !e.altKey) toggle(i); });
 
 /* ---------- Aufnahme: nur das Bild, dazu Mikrofon oder Musik ---------- */
 $('rec').addEventListener('click', () => {
   if (recorder?.state === 'recording') { recorder.stop(); return; }
   if (!ac) return;
+  const type = window.MediaRecorder && ['video/webm', 'video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+  if (!type || !renderer.domElement.captureStream) { say('Aufnehmen geht in diesem Browser nicht.'); return; }
   const picture = renderer.domElement.captureStream(30);
   if (mic) micStream.getAudioTracks().forEach(t => picture.addTrack(t.clone()));
   else { const out = ac.createMediaStreamDestination(); tracks.forEach(t => t.gain.connect(out)); out.stream.getAudioTracks().forEach(t => picture.addTrack(t)); }
-  const parts = [];
-  recorder = new MediaRecorder(picture, { mimeType: 'video/webm', videoBitsPerSecond: 12000000 });
+  const parts = [], ending = type === 'video/mp4' ? '.mp4' : '.webm';
+  recorder = new MediaRecorder(picture, { mimeType: type, videoBitsPerSecond: 12000000 });
   recorder.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
   recorder.onstop = () => {
+    picture.getTracks().forEach(t => t.stop());   // sonst bleibt das Mikrofon an
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob(parts, { type: 'video/webm' }));
-    link.download = 'digitaler-atem-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.webm';
+    link.href = URL.createObjectURL(new Blob(parts, { type }));
+    link.download = 'digitaler-atem-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + ending;
     link.textContent = '⬇ Aufnahme speichern'; link.style.color = '#8dffb0';
     $('saved').replaceChildren(link); $('rec').textContent = '● Aufnehmen';
   };
